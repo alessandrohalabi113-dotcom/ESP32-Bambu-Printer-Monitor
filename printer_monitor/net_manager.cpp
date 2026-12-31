@@ -1,9 +1,11 @@
 #include "net_manager.h"
 #include "pm_config.h"
 #include "pm_build.h"
+#include "pm_format.h"
 #include "tls_trust.h"
 #include <WiFi.h>
 #include <atomic>
+#include <stdlib.h>
 #include <time.h>
 #include "esp_sntp.h"
 #include "esp_timer.h"
@@ -31,7 +33,19 @@ static void sntpStart() {
   esp_sntp_init();
 }
 
+// The C library knows PM_TIMEZONE's rules, daylight saving included; pm_format only needs the offset at a given moment.
+static int32_t zoneOffset(int64_t epochUtc) {
+  const time_t t = (time_t)epochUtc;
+  struct tm local, utc;
+  localtime_r(&t, &local);
+  gmtime_r(&t, &utc);
+  return utcOffsetFromTm(local, utc);
+}
+
 void netInit() {
+  setenv("TZ", PM_TIMEZONE, 1);
+  tzset();
+  setUtcOffsetFn(zoneOffset);
   const MonitorCfg &c = cfg();
   if (c.demo) { snprintf(s_status, sizeof s_status, "demo (no network)"); return; }
   if (!c.wifiValid) { snprintf(s_status, sizeof s_status, c.ssid[0] ? "Wi-Fi settings invalid" : "no Wi-Fi credentials"); return; }
