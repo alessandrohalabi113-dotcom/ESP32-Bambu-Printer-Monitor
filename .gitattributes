@@ -1,0 +1,6 @@
+* text=auto
+*.sh text eol=lf
+*.png binary
+
+# Certificate data, not code written for this project: leave it out of the language statistics.
+printer_monitor/bambu_ca.cpp linguist-vendored
