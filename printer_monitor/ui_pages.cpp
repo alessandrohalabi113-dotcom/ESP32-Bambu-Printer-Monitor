@@ -354,12 +354,11 @@ static DetRow mkRow(lv_obj_t *parent) {
   r.key = lv_label_create(r.cont);
   lv_obj_set_style_text_font(r.key, F12, 0);
   lv_obj_set_style_text_color(r.key, col(COL_INK2), 0);
-  r.val = lv_label_create(r.cont);
+  r.val = lv_label_create(r.cont);                                   // colour markup stays off: refreshDetails() turns it on per row
   lv_obj_set_style_text_font(r.val, F14, 0);
   lv_obj_set_style_text_color(r.val, col(COL_INK), 0);
   lv_obj_set_width(r.val, L::W - 2 * L::M);
   lv_label_set_long_mode(r.val, LV_LABEL_LONG_WRAP);
-  lv_label_set_recolor(r.val, true);
   lv_obj_add_flag(r.cont, LV_OBJ_FLAG_HIDDEN);
   return r;
 }
@@ -646,18 +645,22 @@ static void updateBanner(const Banner *b) {
 }
 
 // ------------------------------------------------------------------ details ----
-struct DRow { char key[28]; char val[160]; };
+struct DRow { char key[28]; char val[160]; bool recolor; };        // recolor: val contains LVGL colour markup ("#RRGGBB text#")
+static_assert(kAdviceCap <= sizeof(DRow::val), "an advice text must fit into a Details row");
 static int g_nrows = 0;
 static DRow g_drows[DET_ROWS];
 
-static void addRow(const char *k, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-static void addRow(const char *k, const char *fmt, ...) {
-  if (g_nrows >= DET_ROWS) return;
+// Returns the new row, or nullptr when the table is full.
+static DRow *addRow(const char *k, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static DRow *addRow(const char *k, const char *fmt, ...) {
+  if (g_nrows >= DET_ROWS) return nullptr;
   DRow &r = g_drows[g_nrows++];
+  r.recolor = false;                                                 // names and texts from the printer may contain '#': plain text by default
   snprintf(r.key, sizeof r.key, "%s", k);
   va_list ap; va_start(ap, fmt);
   vsnprintf(r.val, sizeof r.val, fmt, ap);
   va_end(ap);
+  return &r;
 }
 
 static void buildDetailRows(Slot s) {
@@ -715,7 +718,8 @@ static void buildDetailRows(Slot s) {
       char sw[24] = "";
       if (t.hasColor) snprintf(sw, sizeof sw, "#%06lX " LV_SYMBOL_STOP "#", (unsigned long)t.rgb);       // recoloured square = filament colour
       char key[28]; snprintf(key, sizeof key, "Slot %d.%d%s", t.unit + 1, t.idx + 1, t.active ? "  (in use)" : "");
-      addRow(key, "%s %s%s", sw, t.type[0] ? t.type : "filament", rem);
+      DRow *r = addRow(key, "%s %s%s", sw, t.type[0] ? t.type : "filament", rem);
+      if (r) r->recolor = t.hasColor;
     }
     if (v.extPresent) addRow(v.ext.active ? "External spool (in use)" : "External spool", "%s", v.ext.type[0] ? v.ext.type : "loaded");
     if (v.trayCount == 0 && !v.extPresent && v.unitCount == 0) addRow("AMS", "none reported");
@@ -732,10 +736,10 @@ static void buildDetailRows(Slot s) {
   addRow("Rejected", "%lu bad JSON, %lu too big, %lu fragments, %lu other topic, %lu fields", (unsigned long)(v.ctr.rxBadJson + v.ctr.rxNoMem),
          (unsigned long)v.ctr.rxOversize, (unsigned long)v.ctr.rxFragErr, (unsigned long)v.ctr.rxTopicReject, (unsigned long)v.ctr.rxFieldReject);
   addRow("Reconnects", "%lu   largest message %lu B", (unsigned long)v.ctr.reconnects, (unsigned long)v.ctr.maxMsgBytes);
-  if (y.wifiRssi) snprintf(a, sizeof a, "%d dBm (this device)", y.wifiRssi);
-  else snprintf(a, sizeof a, "not connected%s%s", y.wifiStatus[0] ? " - " : "", y.wifiStatus);
-  addRow("Monitor Wi-Fi", "%s", a);
-  addRow("Clock", "%s", y.clockValid ? "synchronised (Dubai time, UTC+4)" : "not synchronised - finish times hidden");
+  if (y.wifiRssi) addRow("Monitor Wi-Fi", "%d dBm (this device)", y.wifiRssi);
+  else addRow("Monitor Wi-Fi", "not connected%s%s", y.wifiStatus[0] ? " - " : "", y.wifiStatus);
+  if (y.clockValid) addRow("Clock", "synchronised, finish times in %s", y.utcOffset[0] ? y.utcOffset : "UTC");
+  else addRow("Clock", "not synchronised - finish times hidden");
   if (y.psramTotal) snprintf(b, sizeof b, "on, %luk free", (unsigned long)(y.psramFree / 1024)); else snprintf(b, sizeof b, "off");
   addRow("Memory", "%luk free (min %luk), PSRAM %s", (unsigned long)(y.heapFree / 1024), (unsigned long)(y.heapMin / 1024), b);
   fmtAge(y.uptimeS * 1000UL, a, sizeof a);
@@ -747,8 +751,10 @@ static void refreshDetails() {
   for (int i = 0; i < DET_ROWS; i++) {
     DetRow &r = g_rows[i];
     if (i < g_nrows) {
-      setTxt(r.key, g_drows[i].key); setTxt(r.val, g_drows[i].val);
-      showObj(r.key, g_drows[i].key[0] != 0);
+      const DRow &d = g_drows[i];
+      if (lv_label_get_recolor(r.val) != d.recolor) lv_label_set_recolor(r.val, d.recolor);
+      setTxt(r.key, d.key); setTxt(r.val, d.val);
+      showObj(r.key, d.key[0] != 0);
       showObj(r.cont, true);
     } else showObj(r.cont, false);
   }
