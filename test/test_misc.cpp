@@ -216,13 +216,13 @@ void testFormat() {
   fmtAge(60000, b, sizeof b); CHECK_STR(b, "1 min");
   fmtAge(3 * 3600000UL + 5 * 60000UL, b, sizeof b); CHECK_STR(b, "3h 05m");
 
-  SECTION("format: Dubai clock and finish time (UTC+4)");
+  SECTION("format: clock and finish time (test zone UTC+4; other zones in test_timezone.cpp)");
   fmtClockHM(1792411200, b, sizeof b); CHECK_STR(b, "16:00");
   fmtClockHM(1792411200 + 86400 - 12 * 3600 + 2 * 3600, b, sizeof b); CHECK_STR(b, "06:00");   // wraps past midnight correctly
   fmtEta(1792411200 + 72 * 60, 1792411200, b, sizeof b); CHECK_STR(b, "17:12");
-  fmtEta(1792445400, 1792411200, b, sizeof b); CHECK_STR(b, "Tomorrow 01:30");              // 21:30 UTC = 01:30 Dubai next day
+  fmtEta(1792445400, 1792411200, b, sizeof b); CHECK_STR(b, "Tomorrow 01:30");              // 21:30 UTC = 01:30 the next day
   fmtEta(1792540800, 1792411200, b, sizeof b); CHECK_STR(b, "Wed 04:00");
-  CHECK_EQ(weekdayDubai(1792411200), 1);                                                      // Monday
+  CHECK_EQ(weekdayLocal(1792411200), 1);                                                      // Monday
 
   SECTION("format: stage names");
   CHECK_STR(stageText(0), "Printing"); CHECK_STR(stageText(2), "Heating bed"); CHECK_STR(stageText(77), "Preparing AMS");

@@ -1,4 +1,5 @@
 #include "check.h"
+#include "../printer_monitor/pm_format.h"
 
 int g_checks = 0, g_failed = 0;
 const char *g_section = "";
@@ -15,9 +16,16 @@ void testAnnounce();
 void testPresence();
 void testJobTitle();
 void testScreenRot();
+void testTimezone();
+void testRecovery();
+
+// The zone every test runs in unless it installs its own: UTC+4, no daylight saving.
+int32_t testZone(int64_t) { return 4 * 3600; }
 
 int main() {
+  pm::setUtcOffsetFn(testZone);
   testFormat();
+  testTimezone();
   testConfig();
   testClassify();
   testAnnounce();
@@ -26,6 +34,7 @@ int main() {
   testScreenRot();
   testParser();
   testState();
+  testRecovery();
   testEvents();
   testGesture();
   testAssembler();
