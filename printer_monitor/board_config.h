@@ -3,16 +3,15 @@
 //  Target: Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690), hardware revision V2
 //          (ST7789 display + CST3530 capacitive touch controller).
 //
-//  EVERYTHING in this file comes from the earlier "Study Tracker" project, where it was confirmed on the
-//  owner's board on 2026-10-14 (see that project's CLAUDE.md section 8a): LCD up, CST3530 found at 0x58,
-//  GPIO2 = touch reset, 100 kHz touch bus, touch input working. Pin numbers originate from Waveshare's
-//  schematic (https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-2.8/ESP32-S3-Touch-LCD-2.8.pdf).
-//  NOT confirmed there: LCD colour inversion / orientation flags (use the colour test: see README).
+//  Confirmed on the owner's board on 2026-10-14: LCD up, CST3530 found at 0x58, GPIO2 = touch reset,
+//  100 kHz touch bus, touch input working. Pin numbers originate from Waveshare's schematic
+//  (https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-2.8/ESP32-S3-Touch-LCD-2.8.pdf).
+//  If the colours or the orientation are wrong on your board, run the colour test (docs/TROUBLESHOOTING.md).
 // =============================================================================
 #pragma once
 
 #define FW_NAME     "Printer Monitor"
-#define FW_VERSION  "0.3.0"
+#define FW_VERSION  "0.4.0"
 #define FW_BOARD    "Waveshare ESP32-S3-Touch-LCD-2.8 V2 (CST3530)"
 
 // ---------------------------------------------------------------- display ----
@@ -28,7 +27,7 @@
 #define LCD_SPI_HZ       40000000
 #define LCD_BUF_LINES    32       // LVGL draw buffer height (two buffers)
 
-// If colours look wrong on the first run, change these (README, "First run"):
+// If colours look wrong on the first run, change these (docs/TROUBLESHOOTING.md, "Colours and orientation"):
 #define LCD_INVERT_COLORS 1       // IPS ST7789 panels normally need inversion ON
 #define LCD_BGR_ORDER     0       // 1 if red and blue are swapped
 #define LCD_MIRROR_X      0       // 1 if the picture is mirrored left-right
@@ -44,6 +43,6 @@
 #define TOUCH_ADDR_A      0x58    // CST3530 address used by Waveshare for this chip (confirmed on the board)
 #define TOUCH_ADDR_B      0x1A    // SensorLib default; tried if 0x58 does not answer
 
-#define PIN_BOOT_BTN      0       // on-board BOOT button: held during power-up = touch calibration screen
+#define PIN_BOOT_BTN      0       // on-board BOOT button: pressed just after power-up = colour test + touch calibration
 
 #define SERIAL_BAUD       115200
