@@ -1,0 +1,57 @@
+# Keeps docs/screens up to date: a push to a working branch that touches the user interface renders the pictures again and
+# commits the ones that changed. Nothing runs on main, where the pictures arrive with the pull request.
+name: Update screenshots
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - printer_monitor/ui_pages.*
+      - printer_monitor/printer_view.*
+      - printer_monitor/pm_format.*
+      - printer_monitor/job_title.*
+      - printer_monitor/board_config.h
+      - libraries_extra/lv_conf.h
+      - test/preview/**
+      - test/rig.h
+      - test/CMakeLists.txt
+      - .github/workflows/screens.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zlib
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zlib1g-dev
+      - name: Build
+        run: |
+          cmake -S test -B test/build/cmake
+          bash .github/scripts/run.sh "Preview build" cmake --build test/build/cmake --parallel --target pm_preview
+      - name: Render
+        run: |
+          mkdir -p docs/screens
+          bash .github/scripts/run.sh "Screens" test/build/cmake/pm_preview docs/screens
+      - name: Commit what changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add docs/screens
+          if git diff --cached --quiet; then echo "The pictures are up to date."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Update screenshots"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
+          # A push made with this token starts no other workflow, so ask for the checks of the new commit.
+          gh workflow run check.yml --ref "$GITHUB_REF_NAME"

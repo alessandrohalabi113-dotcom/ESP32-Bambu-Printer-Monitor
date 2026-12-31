@@ -8,34 +8,84 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  tests:
+    name: Host tests
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Get ArduinoJson
+        run: git clone --quiet --depth 1 --branch v7.4.3 https://github.com/bblanchon/ArduinoJson.git "$RUNNER_TEMP/ArduinoJson"
+      - name: Build and run with synthetic data
+        run: >
+          bash .github/scripts/run.sh "Host tests"
+          pwsh ./test/run_tests.ps1 -Compiler g++ -ArduinoJson "$RUNNER_TEMP/ArduinoJson/src" -Sanitize
+
+  screens:
+    name: Screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install zlib
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zlib1g-dev
+      - name: Build
+        run: |
+          cmake -S test -B test/build/cmake
+          bash .github/scripts/run.sh "Host build" cmake --build test/build/cmake --parallel
+      - name: Render and check the screens
+        run: |
+          mkdir -p screens
+          bash .github/scripts/run.sh "Screens" test/build/cmake/pm_preview screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: screens
+          if-no-files-found: ignore
+
+  firmware:
+    name: Firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
-      - name: Install libraries
+      - name: Install libraries and the ESP32 core
         run: |
           arduino-cli lib update-index
           arduino-cli lib install ArduinoJson@7.4.3 lvgl@8.3.10
           cp libraries_extra/lv_conf.h "$HOME/Arduino/libraries/"
-      - name: Run host tests with synthetic data
-        shell: pwsh
-        run: ./test/run_tests.ps1 -Compiler g++ -ArduinoJson "$HOME/Arduino/libraries/ArduinoJson/src"
-      - name: Install ESP32 core
-        env:
-          ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
-        run: |
           arduino-cli core update-index
           arduino-cli core install esp32:esp32@3.3.12
-      - name: Build unconfigured and demo firmware
-        env:
-          BOARD: esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=huge_app,FlashMode=qio,PSRAM=opi
+      # The board settings come from printer_monitor/sketch.yaml.
+      - name: Build without a settings file
         run: |
           test ! -e printer_monitor/monitor_config.h
-          arduino-cli compile --fqbn "$BOARD" printer_monitor
+          bash .github/scripts/run.sh "Unconfigured build" arduino-cli compile printer_monitor
+      - name: Build with the unchanged settings template
+        run: |
+          cp printer_monitor/monitor_config.example.h printer_monitor/monitor_config.h
+          bash .github/scripts/run.sh "Template build" arduino-cli compile printer_monitor
+      - name: Build the demo
+        run: |
           printf '#pragma once\n#define PM_DEMO 1\n' > printer_monitor/monitor_config.h
-          arduino-cli compile --fqbn "$BOARD" printer_monitor
+          bash .github/scripts/run.sh "Demo build" arduino-cli compile --output-dir build/demo printer_monitor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-firmware
+          path: build/demo/printer_monitor.ino.merged.bin
+          if-no-files-found: error

@@ -1,0 +1,73 @@
+# Pushing a tag such as v0.4.0 prepares a DRAFT release: the notes from CHANGELOG.md and a demo build that can be flashed
+# without installing the Arduino IDE. Test the version on the hardware, then publish the draft on the Releases page.
+#
+# There is no ready-made build for real printers on purpose: the Wi-Fi password and access codes are compiled into the firmware.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches the firmware and the changelog
+        run: |
+          version=$(sed -n 's/^#define FW_VERSION *"\([^"]*\)".*/\1/p' printer_monitor/board_config.h)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but FW_VERSION in board_config.h is $version."; exit 1
+          fi
+          awk -v heading="## $version" '/^## /{ on = ($0 == heading || index($0, heading " ") == 1); next } on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $version."; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install libraries and the ESP32 core
+        run: |
+          arduino-cli lib update-index
+          arduino-cli lib install ArduinoJson@7.4.3 lvgl@8.3.10
+          cp libraries_extra/lv_conf.h "$HOME/Arduino/libraries/"
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.12
+      - name: Build the demo
+        run: |
+          test ! -e printer_monitor/monitor_config.h
+          printf '#pragma once\n#define PM_DEMO 1\n' > printer_monitor/monitor_config.h
+          arduino-cli compile --output-dir build/demo printer_monitor
+          mkdir dist
+          cp build/demo/printer_monitor.ino.merged.bin "dist/printer-monitor-demo-v$VERSION.bin"
+          cd dist
+          sha256sum -- *.bin > SHA256SUMS.txt
+      - name: Write the release notes
+        run: |
+          cat >> notes.md <<EOF
+
+          ### Try the demo
+
+          \`printer-monitor-demo-v$VERSION.bin\` shows the screens with invented data. It uses no Wi-Fi and contacts no printer.
+          It is made for the Waveshare ESP32-S3-Touch-LCD-2.8 V2 and replaces the firmware on the board:
+
+          \`\`\`
+          esptool --chip esp32s3 write-flash 0x0 printer-monitor-demo-v$VERSION.bin
+          \`\`\`
+
+          For your own printers, build the firmware with your settings:
+          [Build it yourself](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#build-your-own).
+          EOF
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Printer Monitor $VERSION" --notes-file notes.md
