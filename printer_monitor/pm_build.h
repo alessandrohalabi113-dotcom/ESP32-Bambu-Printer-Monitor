@@ -56,6 +56,9 @@
 #ifndef PM_SCREEN_FLIP
 #define PM_SCREEN_FLIP 0          // landscape: 0 = the wider bezel on the RIGHT, 1 = turned 180 degrees (screen_rot.h)
 #endif
+#ifndef PM_TIMEZONE
+#define PM_TIMEZONE "GST-4"       // POSIX TZ text. UTC+4 (Dubai) is what every version before 0.4.0 used, so an older monitor_config.h keeps its times
+#endif
 #ifndef PM_DIAG
 #define PM_DIAG 0
 #endif
