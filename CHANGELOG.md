@@ -17,6 +17,10 @@ Not checked on the board or with real printers yet.
 - A connection that stayed open without delivering any report was never renewed. It is now restarted after 11 minutes without a report.
 - If memory was short at start-up, a printer never got its message buffer. The monitor now tries again.
 - If the subscription could not be sent, the page waited for data that could never arrive. The monitor now reconnects.
+- A paused print still showed a finish time. It now shows only the time left.
+- On the page of a switched-off printer, the line under the name was cut off before the time it was about.
+- Wide percentages such as 64% did not quite fit inside the progress ring. The ring is a little thinner now.
+- The explanation of an unknown printer state was cut off.
 - A `#` in a file name was treated as a colour code on the Details page and hid part of the name.
 - When the announcement listener could not start, the monitor tried again in every pass of its main loop. It now waits 10 seconds.
 - If the display memory could not be reserved, the monitor used screen elements that did not exist.
@@ -30,9 +34,10 @@ Not checked on the board or with real printers yet.
 
 ### For contributors
 
-- The screen preview that the documentation mentioned now exists, in `test/preview`.
+- The screen preview that the documentation mentioned now exists, in `test/preview`. It also checks the layout, the buttons and unnecessary redraws.
+- Pictures of the screens are drawn again automatically when the user interface changes.
 - The host tests can also be built with CMake.
-- New tests cover time zones, removed spools and silent connections.
+- New tests cover time zones, removed spools, paused prints and silent connections.
 
 ## 0.3.0 — 2026-10-31
 

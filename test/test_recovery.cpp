@@ -29,6 +29,17 @@ void testRecovery() {
     CHECK_STR(v.trays[0].type, "PETG");
   }
 
+  SECTION("recovery: a paused print keeps its time left but promises no finish time");
+  {
+    Rig r; r.connect();
+    r.feed(P("\"gcode_state\":\"RUNNING\",\"mc_percent\":71,\"mc_remaining_time\":46", true));
+    CHECK(r.view().remainKnown && r.view().etaKnown);
+    r.feed(P("\"gcode_state\":\"PAUSE\",\"stg_cur\":6"));                // filament ran out
+    CHECK(r.view().remainKnown && !r.view().etaKnown);
+    r.feed(P("\"gcode_state\":\"RUNNING\",\"stg_cur\":0,\"mc_remaining_time\":46"));
+    CHECK(r.view().remainKnown && r.view().etaKnown);
+  }
+
   SECTION("recovery: a session that is open but silent is noticed");
   {
     Rig r;

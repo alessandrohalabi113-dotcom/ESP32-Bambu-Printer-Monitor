@@ -125,9 +125,10 @@ static const char *A1_PRINTING =
   R"("nozzle_temper":255,"nozzle_target_temper":255,"bed_temper":70,"bed_target_temper":70,"spd_lvl":2,"wifi_signal":"-57dBm",)"
   R"("subtask_name":"Desk_Plant_Pot_PETG_0.2mm","gcode_file":"Desk_Plant_Pot.gcode.3mf","print_error":0,"hms":[])";
 
-// ---- one picture ----------------------------------------------------------------------------------------------------------
-static void shot(const char *file, const Rig &p2s, const Rig &a1, Slot page, const Banner *banner = nullptr, int detailsAt = -1) {
-  printf("%s\n", file);
+// ---- one scene ------------------------------------------------------------------------------------------------------------
+// Shows the scene and checks it. file: also save a picture (a name ending in .png), or nullptr for a scene that is only checked.
+static void scene(const char *name, const char *file, const Rig &p2s, const Rig &a1, Slot page, const Banner *banner = nullptr, int detailsAt = -1) {
+  printf("%s\n", name);
   Rig rp = p2s, ra = a1;
   const PrinterView v[SLOTS] = {rp.view(), ra.view()};
   const bool dots[SLOTS] = {banner && banner->slot == SLOT_P2S, banner && banner->slot == SLOT_A1};
@@ -139,7 +140,7 @@ static void shot(const char *file, const Rig &p2s, const Rig &a1, Slot page, con
   runTimers(100);
   lv_refr_now(nullptr);
   g_problems += uiSelfCheck();
-  expect(savePng(g_outDir + "/" + file), "the picture could be written");
+  if (file) expect(savePng(g_outDir + "/" + file), "the picture could be written");
 
   g_painted = 0;
   uiPagesUpdate(v, banner, dots, sys);           // the same data again, as every 250 ms on the device
@@ -147,6 +148,10 @@ static void shot(const char *file, const Rig &p2s, const Rig &a1, Slot page, con
   lv_refr_now(nullptr);
   if (g_painted) printf("  %ld pixels repainted\n", g_painted);
   expect(g_painted == 0, "unchanged data repaints nothing");
+}
+
+static void shot(const char *file, const Rig &p2s, const Rig &a1, Slot page, const Banner *banner = nullptr, int detailsAt = -1) {
+  scene(file, file, p2s, a1, page, banner, detailsAt);
 }
 
 // ---- buttons and swipes ---------------------------------------------------------------------------------------------------
@@ -222,8 +227,18 @@ int main(int argc, char **argv) {
   finished.slot = SLOT_A1;
   shot("banner.png", p2s, a1, SLOT_P2S, &finished);
 
-  shot("details.png", p2s, a1, SLOT_P2S, nullptr, 0);
-  shot("details_ams.png", p2s, a1, SLOT_P2S, nullptr, 560);
+  shot("details.png", p2s, a1, SLOT_P2S, nullptr, 533);          // scrolled to the filament slots
+
+  // scenes without a picture: old readings, a lost connection and a state the firmware does not know
+  Rig stale = p2s;
+  stale.advance(25 * 60000);
+  scene("old readings", nullptr, stale, a1, SLOT_P2S);
+  Rig lost = stale;
+  lost.st.onFail(FailKind::Unreachable, 0, 0, lost.now);
+  scene("lost connection", nullptr, lost, a1, SLOT_P2S);
+  scene("details from the top", nullptr, lost, a1, SLOT_P2S, nullptr, 0);
+  const Rig unknown = p2sWith(R"("gcode_state":"SOMETHING_NEW","nozzle_temper":30,"bed_temper":25)");
+  scene("unknown state", nullptr, unknown, a1, SLOT_P2S);
 
   checkNavigation(p2s, a1, finished);
 
