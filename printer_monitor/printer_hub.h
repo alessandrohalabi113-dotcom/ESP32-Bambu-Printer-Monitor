@@ -24,6 +24,7 @@ uint32_t hubAttemptCount(Slot s);                               // consecutive f
 bool hubEverConnected(Slot s);
 bool hubProbeDue(Slot s, bool &wantVersion, bool &wantPushAll);
 void hubProbeSent(Slot s, bool version, bool pushAll);
+bool hubSilentTooLong(Slot s);                                  // connected but no reports in spite of the probes
 void hubNoteTaskStack(Slot s, uint32_t freeBytes);              // diagnostics: MQTT task stack headroom
 
 // ---- presence (discovery.cpp: the printers' own network announcements) ----
