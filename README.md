@@ -1,5 +1,12 @@
 # ESP32 Bambu Printer Monitor
 
+[![Firmware and tests](https://github.com/alessandrohalabi113-dotcom/ESP32-Bambu-Printer-Monitor/actions/workflows/check.yml/badge.svg)](https://github.com/alessandrohalabi113-dotcom/ESP32-Bambu-Printer-Monitor/actions/workflows/check.yml)
+[![Firmware 0.3.0](https://img.shields.io/badge/firmware-0.3.0-156082)](CHANGELOG.md)
+![Board ESP32-S3](https://img.shields.io/badge/board-ESP32--S3-00695c)
+[![MIT license](https://img.shields.io/badge/license-MIT-555)](LICENSE)
+
+[Build guide](#build-your-own) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+
 I built this because I wanted to glance over at my desk and see how my P2S and A1 were doing without having to pull out my phone every time.
 
 The monitor keeps both printers connected over local Wi-Fi using MQTT over TLS. Swipe or tap to switch between them. Each printer gets the full 2.8-inch screen, with a shortened job name and live print progress. Once flashed, the display runs on its own without a PC or cloud login.
@@ -12,9 +19,21 @@ The monitor keeps both printers connected over local Wi-Fi using MQTT over TLS. 
 
 These are rendered previews using demo data.
 
-## What works
+## Features
 
-Both the P2S and A1 have displayed live data on the board. Full print cycles, extended uptime and automatic A1 reconnection after power-off still need more hardware testing. Other printer models are unverified.
+- Check progress, layer count, time remaining and bed and nozzle temperatures at a glance.
+- Swipe between printers while both connections stay active.
+- Follow changes to a printer's IP address through local announcements.
+- Explore the interface in demo mode before entering any credentials.
+
+## Hardware compatibility
+
+| Hardware | Verified | Still to check |
+| --- | --- | --- |
+| Waveshare ESP32-S3-Touch-LCD-2.8 V2 | Display, touch and Wi-Fi | Extended uptime |
+| Bambu Lab P2S | Live reports and rediscovery after an IP change | Full print cycle |
+| Bambu Lab A1 | Live reports | Full print cycle and reconnect after power-off |
+| Other printers or display revisions | Untested | Compatibility unknown |
 
 ## Build your own
 
@@ -38,6 +57,10 @@ You'll need a Waveshare ESP32-S3-Touch-LCD-2.8 **V2** with ST7789 display and CS
 | Serial monitor | 115200 baud |
 
 **If you see Low memory**, check OPI PSRAM first. The two secure printer connections need that extra memory.
+
+## Troubleshooting
+
+**Not set up** means a configuration value is missing or invalid. **Unreachable** means the monitor could not connect. Start with the [symptom guide](docs/TROUBLESHOOTING.md) before changing any printer settings.
 
 ## Before sharing changes
 
