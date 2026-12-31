@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Get ArduinoJson
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install zlib
@@ -46,7 +46,7 @@ jobs:
         run: |
           mkdir -p screens
           bash .github/scripts/run.sh "Screens" test/build/cmake/pm_preview screens
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screens
@@ -60,7 +60,7 @@ jobs:
     env:
       ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
@@ -84,7 +84,7 @@ jobs:
         run: |
           printf '#pragma once\n#define PM_DEMO 1\n' > printer_monitor/monitor_config.h
           bash .github/scripts/run.sh "Demo build" arduino-cli compile --output-dir build/demo printer_monitor
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: demo-firmware
           path: build/demo/printer_monitor.ino.merged.bin
