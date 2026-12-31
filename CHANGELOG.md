@@ -2,9 +2,9 @@
 
 These versions describe development milestones, including work before the public repository was created. For published downloads, see [Releases](https://github.com/alessandrohalabi113-dotcom/ESP32-Bambu-Printer-Monitor/releases).
 
-## 0.4.0 — not released yet
+## 0.4.0 — 2026-12-31
 
-Not checked on the board or with real printers yet.
+Pre-release: not checked on the board or with real printers yet.
 
 ### New
 
