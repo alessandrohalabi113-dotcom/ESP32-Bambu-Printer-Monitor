@@ -14,8 +14,9 @@ static AsyncUDP s_udpBcast;                      // UDP 2021: where the printers
 static AsyncUDP s_udpSsdp;                       // SSDP group 239.255.255.250:1990, named in the announcement itself
 static bool s_listening = false, s_tried = false;
 static uint32_t s_wifiEpoch = 0;
-static uint32_t s_listenSince = 0;
+static uint32_t s_listenSince = 0;               // time of the last attempt to start the listener
 static const uint32_t kFirstWaitMs = 6000;      // a switched-on printer announces itself about every 5 s
+static const uint32_t kListenRetryMs = 10000;   // neither port could be opened: pause before the next attempt
 static std::atomic<uint32_t> s_packets{0}, s_bambu{0}, s_others{0};
 
 struct Seen {
@@ -68,7 +69,9 @@ void discoveryTick() {
   if (c.demo || !c.wifiValid) return;
   if (!netWifiUp()) return;                      // while Wi-Fi is down the pages say so; presence is restarted on reconnect
   const uint32_t epoch = netWifiUpSinceMs();
-  if (s_listening && epoch == s_wifiEpoch) return;
+  if (s_tried && epoch == s_wifiEpoch) {         // same Wi-Fi session as the last attempt
+    if (s_listening || (uint32_t)(nowMs() - s_listenSince) < kListenRetryMs) return;
+  }
   s_udpBcast.close(); s_udpSsdp.close();
   const bool okB = s_udpBcast.listen(2021);
   if (okB) s_udpBcast.onPacket(onPacket);

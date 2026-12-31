@@ -61,22 +61,23 @@ const char *failKindName(FailKind k) {
   }
 }
 
+// Keep every text shorter than kAdviceCap, and refer only to files that exist in the repository.
 const char *failKindAdvice(FailKind k) {
   switch (k) {
     case FailKind::None: return "";
     case FailKind::NoWifi: return "Check the Wi-Fi name and password in monitor_config.h (2.4 GHz only).";
-    case FailKind::ClockNotSynced: return "Network time (NTP) did not arrive. Check internet access or see README 'Certificates'.";
+    case FailKind::ClockNotSynced: return "Network time (NTP) did not arrive. Check internet access, or set PM_NTP_SERVER_1 to a server you can reach.";
     case FailKind::Dns: return "The printer host name could not be resolved. Use the printer's IP address.";
     case FailKind::Unreachable: return "No answer from the printer. Check power, that it is on the same network, and its IP address.";
-    case FailKind::PortClosed: return "The printer is reachable but refuses port 8883. Local MQTT access may be disabled in this printer mode; see README 'Printer modes'.";
-    case FailKind::TlsVerify: return "The printer's certificate was not accepted. See README 'Certificates' (check serial number, or pin the certificate).";
+    case FailKind::PortClosed: return "The printer is reachable but refuses port 8883. Local MQTT may be off in this printer mode: see docs/TROUBLESHOOTING.md.";
+    case FailKind::TlsVerify: return "The printer's certificate was not accepted. Check its serial number, then see docs/TROUBLESHOOTING.md.";
     case FailKind::TlsHandshake: return "The secure handshake failed before a certificate could be checked.";
     case FailKind::AuthRejected: return "The printer rejected the access code. Re-read it on the printer screen.";
     case FailKind::BrokerRefused: return "The printer's MQTT service refused the connection.";
-    case FailKind::NoData: return "Connected but no readable reports. Local status may be restricted in this printer mode; see README.";
+    case FailKind::NoData: return "Connected, but no readable reports. Local status may be restricted in this printer mode: see docs/TROUBLESHOOTING.md.";
     case FailKind::UnsupportedData: return "Reports arrive in a format this firmware cannot read. Capture a key list ('k' on the serial console) and share it.";
     case FailKind::BadConfig: return "Fix monitor_config.h and re-upload.";
-    case FailKind::LowMemory: return "Not enough free memory. In Arduino IDE set Tools > PSRAM > OPI PSRAM and upload again (README 'Memory').";
+    case FailKind::LowMemory: return "Not enough free memory. In Arduino IDE set Tools > PSRAM > OPI PSRAM and upload again.";
     default: return "Unexpected error; see the serial log.";
   }
 }

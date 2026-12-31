@@ -1,21 +1,28 @@
 # Protocol notes, sources and open questions
 
-Everything here was researched on **2026-10-19** from public sources. **Nothing in this file has been confirmed against a live P2S or A1** -
-no printer was available while the firmware was written. Where a statement comes from a maintained integration rather than from Bambu Lab,
-it says so. Bambu Lab does not publish an official, stable local API; treat all of this as reverse-engineered knowledge that can change with firmware.
+Bambu Lab does not publish an official, stable local API. Everything here is reverse-engineered knowledge that can change with a firmware update. It was collected from public
+sources on **2026-10-19**, before a printer was available. Where a statement comes from a maintained integration rather than from Bambu Lab, it says so.
+
+What real printers have shown since then:
+
+* A **P2S** and an **A1** have delivered live status reports to this firmware, so the connection described in section 2 works with both.
+* The announcements of the **P2S** were captured on 2026-10-31 (section 6b).
+* The exact message layouts were *not* recorded. Section 7 lists what is still open.
 
 ## 1. Sources and what each one was used for
 
-| Source | Retrieved | Used for |
-|---|---|---|
-| Bambu Lab wiki, *Third-party Integration with Bambu Lab Products* - https://wiki.bambulab.com/en/software/third-party-integration | 2026-10-19 | Authorization rules; "MQTT status pushes ... are not affected"; Developer Mode lives under LAN mode and disconnects the printer from Bambu Cloud |
-| Bambu Lab blog, *Firmware update introducing new authorization control system* (Jan 2025) - https://blog.bambulab.com/firmware-update-introducing-new-authorization-control-system-2/ | 2026-10-19 | Same; first for X-series, P/A-series "later" (no dates given) |
-| Bambu Lab blog, *Updates and third-party integration with Bambu Connect* (20 Jan 2025) - https://blog.bambulab.com/updates-and-third-party-integration-with-bambu-connect/ | 2026-10-19 | Developer Mode (X1, P1, A1 / A1 mini): "leaves the MQTT channel, live stream and FTP open". **The P2S is not mentioned.** Whether read-only MQTT works outside Developer Mode is *not* addressed directly |
-| ha-bambulab docs - https://docs.page/greghesp/ha-bambulab (+ /setup) | 2026-10-19 | "Read functionality is unaffected on all versions"; write needs LAN mode + Developer mode; hybrid mode (cloud + local read) described for older P1 firmware; **P2S not mentioned**; where to find serial / IP / access code |
-| ha-bambulab (MIT) `pybambu/bambu_client.py`, `models.py`, `const.py`, `commands.py`, `utils.py` - https://github.com/greghesp/ha-bambulab (`main`, retrieved 2026-10-19; the fetch tool did not show a commit id) | 2026-10-19 | Port 8883, user `bblp`, topics, keep-alive 30 s, backoff 1-30 s, 60 s watchdog, `pushall` / `get_version`, temperature packing, enum tables, humidity semantics, cancel code, capability map, **P2S TLS 1.3 problem** (issue #2072 / PR #2073, TLS capped at 1.2) |
-| OpenBambuAPI `mqtt.md` - https://github.com/Doridian/OpenBambuAPI | 2026-10-19 | Field names, `pushall` payload, "P1 sends only changes", "do not pushall more often than every 5 minutes on a P1P" |
-| Bambu Studio `resources/cert/printer.cer` - https://github.com/bambulab/BambuStudio | 2026-10-19 | CA certificates (cross-checked byte for byte with ha-bambulab, see section 6) |
-| ha-bambulab issue #1596 (P2S certificate verification) | 2026-10-19 | The P2S printer certificate is issued by `BBL Device CA N7-V2`, which the printer does not send, so that intermediate must be trusted explicitly |
+All were retrieved on 2026-10-19.
+
+| Source | Used for |
+|---|---|
+| Bambu Lab wiki, *Third-party Integration with Bambu Lab Products* - https://wiki.bambulab.com/en/software/third-party-integration | Authorization rules; "MQTT status pushes ... are not affected"; Developer Mode lives under LAN mode and disconnects the printer from Bambu Cloud |
+| Bambu Lab blog, *Firmware update introducing new authorization control system* (Jan 2025) - https://blog.bambulab.com/firmware-update-introducing-new-authorization-control-system-2/ | Same; first for X-series, P/A-series "later" (no dates given) |
+| Bambu Lab blog, *Updates and third-party integration with Bambu Connect* (20 Jan 2025) - https://blog.bambulab.com/updates-and-third-party-integration-with-bambu-connect/ | Developer Mode (X1, P1, A1 / A1 mini): "leaves the MQTT channel, live stream and FTP open". **The P2S is not mentioned.** Whether read-only MQTT works outside Developer Mode is *not* addressed directly |
+| ha-bambulab docs - https://docs.page/greghesp/ha-bambulab (+ /setup) | "Read functionality is unaffected on all versions"; write needs LAN mode + Developer mode; hybrid mode (cloud + local read) described for older P1 firmware; **P2S not mentioned**; where to find serial / IP / access code |
+| ha-bambulab (MIT) `pybambu/bambu_client.py`, `models.py`, `const.py`, `commands.py`, `utils.py` - https://github.com/greghesp/ha-bambulab (`main`; the fetch tool did not show a commit id) | Port 8883, user `bblp`, topics, keep-alive 30 s, backoff 1-30 s, 60 s watchdog, `pushall` / `get_version`, temperature packing, enum tables, humidity semantics, cancel code, capability map, **P2S TLS 1.3 problem** (issue #2072 / PR #2073, TLS capped at 1.2) |
+| OpenBambuAPI `mqtt.md` - https://github.com/Doridian/OpenBambuAPI | Field names, `pushall` payload, "P1 sends only changes", "do not pushall more often than every 5 minutes on a P1P" |
+| Bambu Studio `resources/cert/printer.cer` - https://github.com/bambulab/BambuStudio | CA certificates (cross-checked byte for byte with ha-bambulab, see section 6) |
+| ha-bambulab issue #1596 (P2S certificate verification) | The P2S printer certificate is issued by `BBL Device CA N7-V2`, which the printer does not send, so that intermediate must be trusted explicitly |
 
 No code was copied from these projects. Facts (field names, enum values, protocol constants) were re-implemented; the stage-id list in
 `pm_format.cpp` follows ha-bambulab's `CURRENT_STAGE_IDS` (MIT licence) with our own wording.
@@ -54,7 +61,7 @@ so data can never be attributed to the wrong printer.
    * Neither request moves, heats, starts or stops anything; neither changes any printer setting.
 3. Nothing else: no control commands, no G-code, no FTP, no camera, no cloud login.
 
-## 4. What the printers may require (printer modes) - **not verified for P2S / A1**
+## 4. What the printers may require (printer modes)
 
 Bambu's own wiki says the new authorization applies to *commands* (movement, temperatures, fans, AMS settings, starting prints ...) in cloud
 mode and normal LAN mode, and that "sending printer status updates, such as MQTT status pushes for tools like Home Assistant" is **not affected**.
@@ -62,12 +69,12 @@ ha-bambulab says "Read functionality is unaffected on all versions" and describe
 ("hybrid mode"). From that, **this project does not assume Developer Mode or LAN-only mode is needed to read status**.
 
 What is *not* known:
-* Whether a **P2S** or **A1** on its current firmware accepts local MQTT connections while it is connected to Bambu Cloud. The sources above
-  are about X1/P1/A1 in early 2025 and do not mention the P2S. A community report (Home Assistant forum, P1P) said local MQTT seemed to work only
-  in LAN-only mode on some firmware; that is older, single-source and about a different model.
+* For which firmware versions and modes a P2S or A1 accepts local MQTT connections. The sources above are about X1/P1/A1 in early 2025 and do
+  not mention the P2S. A community report (Home Assistant forum, P1P) said local MQTT seemed to work only in LAN-only mode on some firmware; that
+  is older, single-source and about a different model.
 * Whether the local broker needs LAN access to be enabled in some other way on the P2S.
 
-How the firmware tells you (README "First connection"): `PortClosed` (TCP refused on 8883) or `NoData` (connected, nothing readable) are
+How the firmware tells you ([troubleshooting](TROUBLESHOOTING.md#printer-modes)): `PortClosed` (TCP refused on 8883) or `NoData` (connected, nothing readable) are
 reported *as such* with advice, never as success. **Only if** your own printers show that symptom does a mode change become the recommendation:
 
 | Change | What it does (per Bambu's wiki) | What you lose |
@@ -97,7 +104,7 @@ Units and meanings below are from the sources; **the P2S layout in particular is
 | `hms[]` | `{attr, code}` pairs; shown as `AAAA_BBBB_CCCC_DDDD` | count + first four shown in Details only |
 | `ams.tray_now` | `255` none, `254` external spool, else `unit*4 + tray` | |
 | `ams.ams[].humidity` | **category 1-5, not a percentage** | `humidity_raw` (newer firmware) is a percentage; the two are never mixed |
-| `ams.ams[].tray[]` | `tray_type`, `tray_color` (`RRGGBBAA`), `remain` (-1 = unknown, e.g. non-RFID spool) | `remain` is shown as "~NN %", never as a weight |
+| `ams.ams[].tray[]` | `tray_type`, `tray_color` (`RRGGBBAA`), `remain` (-1 = unknown, e.g. non-RFID spool) | `remain` is shown as "~NN %", never as a weight. A slot that a full report lists with only its `id` counts as empty |
 | `vt_tray` | external spool | |
 
 Capability map (`printer_view.cpp`, from ha-bambulab `models.py`): chamber temperature **P2S yes, A1 no**; AMS family P2S, AMS Lite A1. An absent
@@ -121,14 +128,14 @@ The printers use certificates issued by Bambu's private CAs; there is no public 
 
   Certificates 1-5 are identical in Bambu Studio's `printer.cer` and in ha-bambulab's `bambu.cert`; 6 comes from ha-bambulab's
   `bambu_p2s_250626.cert` (checked 2026-10-19 by hashing the three files in a browser and the embedded copy in PowerShell).
-* **Unknown:** which intermediate signs an **A1** certificate and whether the A1 sends it in the handshake. If verification fails, the
+* **Not recorded:** which intermediate signs an **A1** certificate and whether the A1 sends it in the handshake. If verification fails, the
   firmware reports `TlsVerify`, prints the verdict flags, the presented chain length, the issuer name and a (masked) fingerprint. The
   documented fall-back is **pinning**: put the leaf certificate's SHA-256 fingerprint (`p` on the serial console) into `PM_A1_TLS_PIN_SHA256`.
 * **Name check.** The printers are reached by IP address, and a Bambu certificate's name is the printer's serial number, so mbedTLS's own "name equals the host" test can never
   succeed. The firmware still has to *set* a TLS hostname (this core's esp-tls documents that skipping it also disables SNI, and mbedTLS then refuses to verify at all:
   `MBEDTLS_ERR_SSL_CERTIFICATE_VERIFICATION_WITHOUT_HOSTNAME`, because `CONFIG_MBEDTLS_ALLOW_WEAK_CERTIFICATE_VERIFICATION` is off), so it sets the hostname to the printer's address
   and replaces the library's name verdict by "certificate name == this printer's serial" in the verify callback (`tls_trust.cpp`). `PM_TLS_CN_VIA_HOSTNAME 1` instead sends the serial as
-  the TLS server name and lets mbedTLS match it. **Which of the two a real printer accepts is untested.**
+  the TLS server name and lets mbedTLS match it.
 * **Certificate validity dates are not checked.** The prebuilt Arduino-ESP32 3.3.12 libraries are built without `MBEDTLS_HAVE_TIME_DATE`
   (ESP-IDF default), so mbedTLS ignores "valid from / valid to". Chain and name checks are real; expiry is not. The firmware reports this on
   every boot, and it also means NTP is not needed for the TLS step. (If a future core enables it, the code waits for NTP first - `tlsChecksDates()`.)
@@ -162,17 +169,17 @@ DevCap.bambu.com: 1
 The firmware (`announce.cpp`, `discovery.cpp`) only **listens** (UDP 2021 and the SSDP group 239.255.255.250:1990); it never sends a search. It uses `USN` to pick the printer, `Location`
 (or the sender address) as the printer's current address, and the arrival itself as proof that the printer is switched on. The message is unauthenticated: the address is only used as a hint,
 the TLS identity check still has to pass before the access code is sent, and with `PM_TLS_INSECURE_DIAGNOSTIC 1` announced addresses are ignored.
-**Not yet observed:** the A1's announcement (it was switched off during the capture). Bambu Studio discovers A1 printers the same way, but that is not a measurement.
+**Not recorded yet:** the A1's announcement (it was switched off during the capture). Bambu Studio discovers A1 printers the same way, but that is not a measurement.
 
 ## 7. Open questions that need a live capture
 
-Send `dk` via the serial monitor to answer them; the key-tree output contains no values.
+Send `d` and then `k` in the serial monitor. `k` prints the structure of the next message: field names, numbers and a few status words, with other text hidden. Read it before you share it.
 
 1. Does the **P2S** report temperatures flat (`nozzle_temper`) or packed (`device.*`)? The parser handles both; a capture settles which is real.
 2. Does the P2S push complete status regularly (X1-style) or only changes (P1-style)? Determines whether the 5-minute probe matters.
 3. Do P2S / A1 answer `pushall` and `get_version` on their current firmware, and how large is a full snapshot (`largest message` in the report)?
 4. Real reporting cadence while printing / idle (the 30 s / 330 s staleness thresholds are *chosen*, not measured).
 5. Which CA signs the A1 certificate; is the chain presented?
-6. Is local MQTT readable while the printers are cloud-connected (section 4)?
+6. Which printer modes and firmware versions allow local reading (section 4)?
 7. AMS 2 Pro (P2S) and AMS Lite (A1) payload shapes, `humidity_raw` presence, external-spool encoding.
 8. Does `mc_remaining_time` behave as minutes on both models (expected yes)?

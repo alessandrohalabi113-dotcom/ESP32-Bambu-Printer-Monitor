@@ -206,7 +206,9 @@ void makeView(const PrinterState &st, uint32_t now, const WallClock &wall, Print
   } else if (active) {
     v.estimating = true;
   }
-  if (v.remainKnown && st.etaKnown && wall.valid && v.link == Link::Live) {
+  // A paused print keeps its time left, but nobody knows when it goes on: no finish time then.
+  const bool paused = st.gstate.known && st.gstate.v == GState::Pause;
+  if (v.remainKnown && !paused && st.etaKnown && wall.valid && v.link == Link::Live) {
     fmtEta(st.etaEpoch, wall.epochUtc, v.etaText, sizeof v.etaText);
     v.etaKnown = true;
   }

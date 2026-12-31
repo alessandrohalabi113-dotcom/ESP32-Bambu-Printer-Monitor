@@ -1,0 +1,47 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please omit credentials, serial numbers, network addresses, raw logs and binaries.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the exact text on the screen, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      description: What did you do last, and what was the last step that worked?
+  - type: input
+    id: version
+    attributes:
+      label: Monitor firmware
+      description: The last row on the Details page.
+      placeholder: 0.4.0
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      placeholder: Waveshare ESP32-S3-Touch-LCD-2.8 V2
+    validations:
+      required: true
+  - type: input
+    id: printer
+    attributes:
+      label: Printer and its firmware
+      placeholder: A1, 01.05.00.00
+  - type: dropdown
+    id: demo
+    attributes:
+      label: Does it also happen in the demo?
+      options:
+        - "Yes"
+        - "No"
+        - I have not tried

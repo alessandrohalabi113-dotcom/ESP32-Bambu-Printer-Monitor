@@ -1,15 +1,15 @@
 // net_manager - Wi-Fi station + SNTP wall clock.
 //  * Wi-Fi reconnects on its own with a gentle retry; its state is exposed, never blocking.
 //  * The wall clock counts as "valid" only after a REAL SNTP response arrived (callback fired) - a plausible-looking
-//    system time left over from somewhere else is not trusted. Used for the finish-time (ETA) display in Dubai time
-//    and, if the mbedTLS build checks certificate dates, for TLS. Monotonic time (millis) is used for everything else.
+//    system time left over from somewhere else is not trusted. Used for the finish-time (ETA) display in the zone set by
+//    PM_TIMEZONE and, if the mbedTLS build checks certificate dates, for TLS. Monotonic time is used for everything else.
 #pragma once
 #include <Arduino.h>
 #include "printer_state.h"
 
 namespace pm {
 
-void netInit();                       // call once after cfg is loaded; starts Wi-Fi if the credentials are valid
+void netInit();                       // call once after cfg is loaded; sets the time zone and starts Wi-Fi if the credentials are valid
 void netTick();                       // call from the main loop (cheap, non-blocking)
 bool netWifiUp();                     // associated + has an IP
 uint32_t netWifiUpSinceMs();          // monotonic ms when the link came up (0 if down)

@@ -21,13 +21,32 @@ void fmtAge(uint32_t ms, char *out, size_t n) {
   snprintf(out, n, "%luh %02lum", (unsigned long)(m / 60), (unsigned long)(m % 60));
 }
 
+// ---- local time ----------------------------------------------------------------------------------
+static UtcOffsetFn g_utcOffset = nullptr;
+void setUtcOffsetFn(UtcOffsetFn fn) { g_utcOffset = fn; }
+int32_t utcOffsetAt(int64_t e) { return g_utcOffset ? g_utcOffset(e) : 0; }
+
+int32_t utcOffsetFromTm(const struct tm &l, const struct tm &u) {
+  int32_t days = l.tm_yday - u.tm_yday;                              // the two calendars are at most one day apart
+  if (l.tm_year != u.tm_year) days = l.tm_year > u.tm_year ? 1 : -1;
+  return ((days * 24 + (l.tm_hour - u.tm_hour)) * 60 + (l.tm_min - u.tm_min)) * 60 + (l.tm_sec - u.tm_sec);
+}
+
+void fmtUtcOffset(int32_t off, char *out, size_t n) {
+  const int m = (int)((off < 0 ? -off : off) / 60);
+  const char sign = off < 0 ? '-' : '+';
+  if (m == 0) snprintf(out, n, "UTC");
+  else if (m % 60) snprintf(out, n, "UTC%c%d:%02d", sign, m / 60, m % 60);
+  else snprintf(out, n, "UTC%c%d", sign, m / 60);
+}
+
 static int64_t floorDiv(int64_t a, int64_t b) { int64_t q = a / b; if ((a % b != 0) && ((a < 0) != (b < 0))) q--; return q; }
 
-int64_t epochDay(int64_t e) { return floorDiv(e + DUBAI_OFFSET_S, 86400); }
-int weekdayDubai(int64_t e) { int64_t d = epochDay(e); int w = (int)((d + 4) % 7); return w < 0 ? w + 7 : w; }  // 1970-01-01 was a Thursday
+int64_t localDay(int64_t e) { return floorDiv(e + utcOffsetAt(e), 86400); }
+int weekdayLocal(int64_t e) { int64_t d = localDay(e); int w = (int)((d + 4) % 7); return w < 0 ? w + 7 : w; }  // 1970-01-01 was a Thursday
 
 void fmtClockHM(int64_t e, char *out, size_t n) {
-  int64_t t = e + DUBAI_OFFSET_S;
+  int64_t t = e + utcOffsetAt(e);
   int64_t sod = t - floorDiv(t, 86400) * 86400;
   snprintf(out, n, "%02d:%02d", (int)(sod / 3600), (int)((sod % 3600) / 60));
 }
@@ -35,10 +54,10 @@ void fmtClockHM(int64_t e, char *out, size_t n) {
 void fmtEta(int64_t eta, int64_t now, char *out, size_t n) {
   static const char *wd[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
   char hm[8]; fmtClockHM(eta, hm, sizeof hm);
-  int64_t dd = epochDay(eta) - epochDay(now);
+  int64_t dd = localDay(eta) - localDay(now);
   if (dd <= 0) snprintf(out, n, "%s", hm);
   else if (dd == 1) snprintf(out, n, "Tomorrow %s", hm);
-  else snprintf(out, n, "%s %s", wd[weekdayDubai(eta)], hm);
+  else snprintf(out, n, "%s %s", wd[weekdayLocal(eta)], hm);
 }
 
 // Stage ids and meanings follow ha-bambulab (MIT) pybambu/const.py CURRENT_STAGE_IDS; the wording is ours.

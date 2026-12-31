@@ -63,6 +63,9 @@ void PrinterState::mergeAms(const Delta &d, uint32_t now) {
       if (ud.mask & 1) us.humidityIdx = ud.humidityIdx;
       if (ud.mask & 2) us.humidityPct = ud.humidityPct;
       if (ud.mask & 4) us.tempC = ud.tempC;
+      // A snapshot describes every slot, and an empty one may arrive as a bare {"id":"3"}: forget the old spools first,
+      // or a spool that was taken out would stay on the Details page. A delta still changes only what it carries.
+      if (d.full) for (auto &old : us.tray) old = Tray();
       for (int t = 0; t < AMS_TRAYS; t++) if (ud.tray[t].mask) applyTray(us.tray[t], ud.tray[t]);
     }
   }
@@ -232,6 +235,12 @@ bool PrinterState::tempIsOld(const Field<float> &f, uint32_t now) const {
 bool PrinterState::synced(uint32_t now) const {
   if (conn.phase != ConnPhase::Connected || !conn.deltaSinceConnect) return false;
   return conn.snapshotSinceConnect || (uint32_t)(now - conn.connectedAtMs) >= (uint32_t)PM_SYNC_FALLBACK_MS;
+}
+
+bool PrinterState::silentTooLong(uint32_t now) const {
+  if (conn.phase != ConnPhase::Connected) return false;
+  const uint32_t since = conn.deltaSinceConnect ? lastTelemetryMs : conn.connectedAtMs;
+  return (uint32_t)(now - since) >= (uint32_t)PM_SILENT_RECONNECT_MS;
 }
 
 // ---- probes ----------------------------------------------------------------------------------------------------

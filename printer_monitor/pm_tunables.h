@@ -11,7 +11,7 @@
 // printer that is IDLE with nothing changing may legitimately say nothing for minutes (P1/A1-style printers
 // report changes only).  The quiet threshold is larger than the periodic probe interval below, so a healthy
 // quiet printer is refreshed by our own probe before it can look stale.
-// These values are CHOSEN, not measured: confirm against the real reporting cadence (README, hardware checks).
+// These values are CHOSEN, not measured: confirm against the real reporting cadence (ROADMAP.md, hardware checks).
 #ifndef PM_STALE_ACTIVE_MS
 #define PM_STALE_ACTIVE_MS        30000UL     // printing / preparing / paused: expect reports every few seconds
 #endif
@@ -53,6 +53,11 @@
 #endif
 #ifndef PM_NO_DATA_TIMEOUT_MS
 #define PM_NO_DATA_TIMEOUT_MS     20000UL     // connected + subscribed but no usable report -> NoData diagnosis
+#endif
+// Still connected, but not one report although at least two periodic probes went out: the session is alive and useless
+// (a lost subscription, a stuck printer service). Closing it and connecting again is the only cure.
+#ifndef PM_SILENT_RECONNECT_MS
+#define PM_SILENT_RECONNECT_MS    660000UL    // 2 x PM_PROBE_PERIOD_MS + 1 min
 #endif
 #ifndef PM_MQTT_KEEPALIVE_S
 #define PM_MQTT_KEEPALIVE_S       30

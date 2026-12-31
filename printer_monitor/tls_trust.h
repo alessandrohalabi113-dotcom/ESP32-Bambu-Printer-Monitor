@@ -2,7 +2,8 @@
 //
 //   CaChain (default)  the printer's certificate chain must end in one of Bambu Lab's CA certificates that are
 //                      embedded in this firmware (bambu_ca.cpp), AND the certificate's common name must equal the
-//                      printer's serial number, AND the validity dates must fit the (NTP-synchronised) clock.
+//                      printer's serial number. Validity dates are compared with the (NTP-synchronised) clock only if
+//                      the mbedTLS build supports it; the prebuilt Arduino-ESP32 3.3.12 does NOT (see tlsChecksDates()).
 //   Pin                you pasted the SHA-256 fingerprint of the printer's own certificate into monitor_config.h;
 //                      only that exact certificate is accepted (chain and dates are not looked at).
 //   InsecureDiag       DIAGNOSTIC ONLY (explicit opt-in): nothing is verified. The UI says so.

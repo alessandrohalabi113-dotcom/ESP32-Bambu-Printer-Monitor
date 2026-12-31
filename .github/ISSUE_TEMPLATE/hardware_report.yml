@@ -1,0 +1,44 @@
+name: Hardware report
+description: Tell us what works, or does not, on a real board and printer.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Results from real hardware decide what the compatibility table says. Failures are just as useful.
+
+        Please omit credentials, serial numbers, network addresses, raw logs and binaries.
+  - type: input
+    id: version
+    attributes:
+      label: Monitor firmware
+      placeholder: 0.4.0
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      placeholder: Waveshare ESP32-S3-Touch-LCD-2.8 V2
+    validations:
+      required: true
+  - type: input
+    id: printer
+    attributes:
+      label: Printer model and firmware
+      placeholder: P2S, 01.02.00.00
+    validations:
+      required: true
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: What did you see working?
+      options:
+        - label: Live readings
+        - label: A full print, from start to finish
+        - label: The banner when the other printer finished
+        - label: Recovery after the printer was turned off and on
+        - label: 24 hours without a restart
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything that did not work or looked wrong?

@@ -39,11 +39,12 @@ namespace L {
 constexpr int W = 320, H = 240, M = 8;
 constexpr int OUT = 2, SH = 3;                               // ink outline width, hard shadow offset
 constexpr int PILL_Y = 6, PILL_H = 32;                       // printer name pill (left) and state sticker (right)
-constexpr int LINK_Y = 43, LINK_W = 176;                     // link line under the name pill
+constexpr int LINK_Y = 43, LINK_W = 300, LINK_W_BADGE = 188; // link line under the name pill; shorter when a badge shares the line
 constexpr int DISC_X = 12, DISC_Y = 62, DISC_D = 118;        // big disc: progress ring or state icon
-constexpr int ARC_D = 108, ARC_W = 12;
+constexpr int ARC_D = 110, ARC_W = 10;                       // leaves 90 px inside: room for the widest two-digit percentage
 constexpr int PX = 144, PW = 168;                            // right panel
 constexpr int TITLE_Y = 58, SUB_Y = 86, BIG_Y = 102, CAP_Y = 133, MSG_Y = 94;
+constexpr int MSG_H = 98, MSG_H_TEMPS = 56;                  // explanation: six lines, or three above the temperatures
 constexpr int TEMP_Y = 152, TEMP_H = 40;                     // one sticker, two rows: nozzle and bed
 constexpr int FOOT_Y = 196, FOOT_H = 40;
 constexpr int NAV_W = 112, DET_W = 96;
@@ -242,7 +243,7 @@ static void buildPage(Page &p, Slot s, lv_obj_t *parent) {
   lv_obj_set_style_pad_hor(p.chip, 12, 0);
   p.chipTxt = mkLabel(p.chip, "", F16, COL_INK, 0, 0);
   lv_obj_align(p.chipTxt, LV_ALIGN_LEFT_MID, 0, 0);
-  p.linkTxt = mkLabel(p.root, "", F12, COL_INK2, L::M + 2, L::LINK_Y, L::LINK_W);
+  p.linkTxt = mkLabel(p.root, "", F12, COL_INK2, L::M + 2, L::LINK_Y, g_badgeOn ? L::LINK_W_BADGE : L::LINK_W);
   lv_label_set_long_mode(p.linkTxt, LV_LABEL_LONG_DOT);
   lv_obj_set_height(p.linkTxt, 16);
   if (g_badgeOn) p.badge = mkBadge(p.root, g_sys.demo, L::W - L::M, L::LINK_Y);
@@ -287,7 +288,7 @@ static void buildPage(Page &p, Slot s, lv_obj_t *parent) {
   lv_obj_set_height(p.cap, 17);
   p.msg = mkLabel(p.root, "", F14, COL_INK2, L::PX, L::MSG_Y, L::PW);
   lv_label_set_long_mode(p.msg, LV_LABEL_LONG_DOT);
-  lv_obj_set_height(p.msg, 56);
+  lv_obj_set_height(p.msg, L::MSG_H_TEMPS);
 
   // temperatures: one white sticker, two rows ("Nozzle  220° / 220°")
   p.tc = mkSticker(p.root, L::PX, L::TEMP_Y, L::PW - L::SH, L::TEMP_H, COL_CARD, 10, false, &p.tcShadow);
@@ -354,12 +355,11 @@ static DetRow mkRow(lv_obj_t *parent) {
   r.key = lv_label_create(r.cont);
   lv_obj_set_style_text_font(r.key, F12, 0);
   lv_obj_set_style_text_color(r.key, col(COL_INK2), 0);
-  r.val = lv_label_create(r.cont);
+  r.val = lv_label_create(r.cont);                                   // colour markup stays off: refreshDetails() turns it on per row
   lv_obj_set_style_text_font(r.val, F14, 0);
   lv_obj_set_style_text_color(r.val, col(COL_INK), 0);
   lv_obj_set_width(r.val, L::W - 2 * L::M);
   lv_label_set_long_mode(r.val, LV_LABEL_LONG_WRAP);
-  lv_label_set_recolor(r.val, true);
   lv_obj_add_flag(r.cont, LV_OBJ_FLAG_HIDDEN);
   return r;
 }
@@ -405,6 +405,12 @@ void uiPagesInit(lv_obj_t *parent, const UiCallbacks &cb, bool demo, bool tlsIns
 }
 
 // ------------------------------------------------------------------ what to show ----
+// Explanations for connection states where this page knows more than linkExplain().
+static const char kMsgOff[] = "The printer is switched off. It will show up here by itself when you turn it on.";
+static const char kMsgHeard[] = "The printer is on (it announces itself on the network) but did not accept the connection. Retrying...";
+static const char kMsgOtherNet[] = "This address is not in the Wi-Fi network the monitor is on. Check the printer's IP.";
+static const char kMsgNoWifiSet[] = "No Wi-Fi name/password in monitor_config.h.";
+
 static uint32_t phaseColor(Phase p, uint32_t accent) {
   switch (p) {
     case Phase::Idle: case Phase::Finished: return COL_OK;
@@ -485,9 +491,9 @@ static void linkLine(const PrinterView &v, char *out, size_t n) {
     case Link::Live: if (v.dataAgeMs >= 10000) snprintf(out, n, "Live - %s ago", age); else snprintf(out, n, "Live"); break;
     case Link::Stale: snprintf(out, n, "Stale - last report %s ago", age); break;
     case Link::Syncing: if (v.hasData) snprintf(out, n, "Syncing - data is %s old", age); else snprintf(out, n, "Syncing"); break;
-    case Link::PoweredOff: {
+    case Link::PoweredOff: {                                              // the title already says "Turned off"
       char s[16]; fmtAge(v.silentMs, s, sizeof s);
-      snprintf(out, n, "Turned off - no sign of it for %s", s);
+      snprintf(out, n, "No sign of it for %s", s);
       break;
     }
     default:
@@ -508,6 +514,8 @@ static void tempRow(Page &p, int i, const TempView &t, bool dim) {
   setTxtCol(p.tcVal[i], (dim || t.old) ? COL_INK3 : COL_INK);
   setTxt(p.tcTitle[i], t.old ? (i == 0 ? "Nozzle (old)" : "Bed (old)") : (i == 0 ? "Nozzle" : "Bed"));
 }
+
+static const lv_font_t *percentFont(int percent) { return percent >= 100 ? F28 : F40; }      // three digits need the smaller font
 
 // ------------------------------------------------------------------ per-page update ----
 static void updatePage(Page &p, const PrinterView &v, bool dotOnNav) {
@@ -542,7 +550,7 @@ static void updatePage(Page &p, const PrinterView &v, bool dotOnNav) {
   if (jobMode) {
     // the ring: progress in the printer's colour (heating orange, paused yellow, problem red, grey when not current)
     if (v.percentKnown) snprintf(b, sizeof b, "%u%%", (unsigned)v.percent); else snprintf(b, sizeof b, "--");
-    const bool fc = setFont(p.pct, (v.percentKnown && v.percent >= 100) ? F28 : F40);
+    const bool fc = setFont(p.pct, percentFont(v.percentKnown ? v.percent : 0));
     if (setTxt(p.pct, b) || fc) lv_obj_center(p.pct);
     setTxtCol(p.pct, v.percentKnown ? main : COL_INK3);
     const int pv = v.percentKnown ? v.percent : 0;
@@ -579,13 +587,11 @@ static void updatePage(Page &p, const PrinterView &v, bool dotOnNav) {
       snprintf(t, sizeof t, "%s", linkChip(v.link));
       ic = linkIcon(v.link);
       dc = iconColor(v.link, acc);
-      snprintf(m, sizeof m, "%s", linkExplain(v.link));
-      if (v.link == Link::PoweredOff)
-        snprintf(m, sizeof m, "The printer is switched off. It will show up here by itself when you turn it on.");
-      else if (v.link == Link::Unreachable && v.heardRecently)
-        snprintf(m, sizeof m, "The printer is on (it announces itself on the network) but did not accept the connection. Retrying...");
-      else if ((v.link == Link::Unreachable || v.link == Link::Connecting || v.link == Link::Reconnecting) && g_sys.inNet[p.slot] < 0)
-        snprintf(m, sizeof m, "This address is not in the Wi-Fi network the monitor is on. Check the printer's IP.");
+      const char *why = linkExplain(v.link);
+      if (v.link == Link::PoweredOff) why = kMsgOff;
+      else if (v.link == Link::Unreachable && v.heardRecently) why = kMsgHeard;
+      else if ((v.link == Link::Unreachable || v.link == Link::Connecting || v.link == Link::Reconnecting) && g_sys.inNet[p.slot] < 0) why = kMsgOtherNet;
+      snprintf(m, sizeof m, "%s", why);
     } else {
       ic = phaseIcon(v.phase);
       dc = phaseColor(v.phase, acc);
@@ -600,7 +606,7 @@ static void updatePage(Page &p, const PrinterView &v, bool dotOnNav) {
           snprintf(m, sizeof m, "%s", v.subText[0] ? v.subText : "The printer reported a failure."); break;
         case Phase::Unknown:
           snprintf(t, sizeof t, "Unknown state");
-          if (v.stateOther) snprintf(m, sizeof m, "The printer reported \"%s\", which this firmware does not know.", v.stateRaw);
+          if (v.stateOther) snprintf(m, sizeof m, "New to this firmware: \"%s\"", v.stateRaw);
           else snprintf(m, sizeof m, "The printer has not reported a job state yet.");
           break;
         default: snprintf(t, sizeof t, "%s", phaseLabel(v.phase)); break;
@@ -616,9 +622,9 @@ static void updatePage(Page &p, const PrinterView &v, bool dotOnNav) {
       size_t l = strlen(m);
       snprintf(m + l, sizeof m - l, "\n%s", g_sys.problem[p.slot]);
     }
-    if (v.link == Link::WifiDown && !g_sys.wifiConfigured) snprintf(m, sizeof m, "No Wi-Fi name/password in monitor_config.h.");
+    if (v.link == Link::WifiDown && !g_sys.wifiConfigured) snprintf(m, sizeof m, "%s", kMsgNoWifiSet);
     p.msgC.set(p.msg, m);
-    const int mh = temps ? 56 : 90;                                   // more room for the explanation when there are no temperatures
+    const int mh = temps ? L::MSG_H_TEMPS : L::MSG_H;                 // more room for the explanation when there are no temperatures
     if (lv_obj_get_height(p.msg) != mh) lv_obj_set_height(p.msg, mh);
   }
 
@@ -646,18 +652,22 @@ static void updateBanner(const Banner *b) {
 }
 
 // ------------------------------------------------------------------ details ----
-struct DRow { char key[28]; char val[160]; };
+struct DRow { char key[28]; char val[160]; bool recolor; };        // recolor: val contains LVGL colour markup ("#RRGGBB text#")
+static_assert(kAdviceCap <= sizeof(DRow::val), "an advice text must fit into a Details row");
 static int g_nrows = 0;
 static DRow g_drows[DET_ROWS];
 
-static void addRow(const char *k, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-static void addRow(const char *k, const char *fmt, ...) {
-  if (g_nrows >= DET_ROWS) return;
+// Returns the new row, or nullptr when the table is full.
+static DRow *addRow(const char *k, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static DRow *addRow(const char *k, const char *fmt, ...) {
+  if (g_nrows >= DET_ROWS) return nullptr;
   DRow &r = g_drows[g_nrows++];
+  r.recolor = false;                                                 // names and texts from the printer may contain '#': plain text by default
   snprintf(r.key, sizeof r.key, "%s", k);
   va_list ap; va_start(ap, fmt);
   vsnprintf(r.val, sizeof r.val, fmt, ap);
   va_end(ap);
+  return &r;
 }
 
 static void buildDetailRows(Slot s) {
@@ -667,7 +677,8 @@ static void buildDetailRows(Slot s) {
   char a[32], b[32];
 
   fmtAge(v.dataAgeMs, a, sizeof a);
-  addRow("Connection", "%s%s%s", linkChip(v.link), v.hadData ? ", last report " : ", no report yet", v.hadData ? a : "");
+  if (v.hadData) addRow("Connection", "%s, last report %s ago", linkChip(v.link), a);
+  else addRow("Connection", "%s, no report yet", linkChip(v.link));
   if (v.link != Link::Live && v.link != Link::Syncing) addRow("What it means", "%s", linkExplain(v.link));
   if (v.heardRecently) addRow("Power", "on - it announces itself on the network");
   else if (v.link == Link::PoweredOff) { fmtAge(v.silentMs, b, sizeof b); addRow("Power", "off - no announcement for %s", b); }
@@ -715,7 +726,8 @@ static void buildDetailRows(Slot s) {
       char sw[24] = "";
       if (t.hasColor) snprintf(sw, sizeof sw, "#%06lX " LV_SYMBOL_STOP "#", (unsigned long)t.rgb);       // recoloured square = filament colour
       char key[28]; snprintf(key, sizeof key, "Slot %d.%d%s", t.unit + 1, t.idx + 1, t.active ? "  (in use)" : "");
-      addRow(key, "%s %s%s", sw, t.type[0] ? t.type : "filament", rem);
+      DRow *r = addRow(key, "%s %s%s", sw, t.type[0] ? t.type : "filament", rem);
+      if (r) r->recolor = t.hasColor;
     }
     if (v.extPresent) addRow(v.ext.active ? "External spool (in use)" : "External spool", "%s", v.ext.type[0] ? v.ext.type : "loaded");
     if (v.trayCount == 0 && !v.extPresent && v.unitCount == 0) addRow("AMS", "none reported");
@@ -732,10 +744,10 @@ static void buildDetailRows(Slot s) {
   addRow("Rejected", "%lu bad JSON, %lu too big, %lu fragments, %lu other topic, %lu fields", (unsigned long)(v.ctr.rxBadJson + v.ctr.rxNoMem),
          (unsigned long)v.ctr.rxOversize, (unsigned long)v.ctr.rxFragErr, (unsigned long)v.ctr.rxTopicReject, (unsigned long)v.ctr.rxFieldReject);
   addRow("Reconnects", "%lu   largest message %lu B", (unsigned long)v.ctr.reconnects, (unsigned long)v.ctr.maxMsgBytes);
-  if (y.wifiRssi) snprintf(a, sizeof a, "%d dBm (this device)", y.wifiRssi);
-  else snprintf(a, sizeof a, "not connected%s%s", y.wifiStatus[0] ? " - " : "", y.wifiStatus);
-  addRow("Monitor Wi-Fi", "%s", a);
-  addRow("Clock", "%s", y.clockValid ? "synchronised (Dubai time, UTC+4)" : "not synchronised - finish times hidden");
+  if (y.wifiRssi) addRow("Monitor Wi-Fi", "%d dBm (this device)", y.wifiRssi);
+  else addRow("Monitor Wi-Fi", "not connected%s%s", y.wifiStatus[0] ? " - " : "", y.wifiStatus);
+  if (y.clockValid) addRow("Clock", "synchronised, finish times in %s", y.utcOffset[0] ? y.utcOffset : "UTC");
+  else addRow("Clock", "not synchronised - finish times hidden");
   if (y.psramTotal) snprintf(b, sizeof b, "on, %luk free", (unsigned long)(y.psramFree / 1024)); else snprintf(b, sizeof b, "off");
   addRow("Memory", "%luk free (min %luk), PSRAM %s", (unsigned long)(y.heapFree / 1024), (unsigned long)(y.heapMin / 1024), b);
   fmtAge(y.uptimeS * 1000UL, a, sizeof a);
@@ -747,8 +759,10 @@ static void refreshDetails() {
   for (int i = 0; i < DET_ROWS; i++) {
     DetRow &r = g_rows[i];
     if (i < g_nrows) {
-      setTxt(r.key, g_drows[i].key); setTxt(r.val, g_drows[i].val);
-      showObj(r.key, g_drows[i].key[0] != 0);
+      const DRow &d = g_drows[i];
+      if (lv_label_get_recolor(r.val) != d.recolor) lv_label_set_recolor(r.val, d.recolor);
+      setTxt(r.key, d.key); setTxt(r.val, d.val);
+      showObj(r.key, d.key[0] != 0);
       showObj(r.cont, true);
     } else showObj(r.cont, false);
   }
@@ -877,6 +891,9 @@ int uiSelfCheck() {
   int bad = 0;
   auto chk = [&](bool ok, const char *what) { if (!ok) { printf("  UI CHECK FAILED: %s\n", what); bad++; } };
   auto vis = [](lv_obj_t *o) { return !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN); };
+  auto widthOf = [](const char *t, const lv_font_t *f) { return (int)lv_txt_get_width(t, (uint32_t)strlen(t), f, 0, LV_TEXT_FLAG_NONE); };
+  auto msgHeight = [](const char *t) { lv_point_t sz; lv_txt_get_size(&sz, t, F14, 0, 0, L::PW, LV_TEXT_FLAG_NONE); return (int)sz.y; };
+  const int inner = L::ARC_D - 2 * L::ARC_W;                      // free space inside the ring
   for (int s = 0; s < SLOTS; s++) {
     Page &p = g_pg[s];
     lv_obj_update_layout(p.root);
@@ -895,8 +912,7 @@ int uiSelfCheck() {
     chk(n.x2 + L::SH + 6 < c.x1, "printer name and state sticker do not overlap");
     // the big number fits inside the ring
     if (vis(p.pct)) {
-      lv_area_t a, d; lv_obj_get_coords(p.pct, &a); lv_obj_get_coords(p.disc, &d);
-      const int inner = L::ARC_D - 2 * L::ARC_W;
+      lv_area_t a; lv_obj_get_coords(p.pct, &a);
       chk(a.x2 - a.x1 + 1 <= inner && a.y2 - a.y1 + 1 <= inner, "percentage fits inside the ring");
     }
     // the remaining time does not run into the right edge
@@ -906,7 +922,34 @@ int uiSelfCheck() {
       lv_area_t t; lv_obj_get_coords(p.tc, &t);
       for (lv_obj_t *o : {p.cap, p.msg}) if (vis(o)) { lv_area_t a; lv_obj_get_coords(o, &a); chk(a.y2 < t.y1, "text stays above the temperatures"); }
     }
+    // nothing that explains the situation is shortened to "..."
+    chk(widthOf(p.linkC.last, F12) <= lv_obj_get_width(p.linkTxt), "the link line is not cut off");
+    if (vis(p.msg)) chk(msgHeight(p.msgC.last) <= lv_obj_get_height(p.msg), "the explanation is not cut off");
   }
+  // the same for every connection state, not only the ones on screen right now (with data that is almost a day old)
+  static const Link kLinks[] = {Link::Waiting, Link::Connecting, Link::Reconnecting, Link::WifiDown, Link::ClockWait, Link::ClockNotSynced, Link::Unreachable,
+                                Link::PortClosed, Link::TlsError, Link::AuthError, Link::BrokerRefused, Link::Syncing, Link::NoData, Link::Live, Link::Stale,
+                                Link::Offline, Link::BadConfig, Link::LowMemory, Link::Unsupported, Link::PoweredOff};
+  for (Link l : kLinks) {
+    PrinterView v;
+    v.link = l; v.hasData = v.hadData = true; v.dataAgeMs = v.silentMs = 86340000UL;
+    char line[64]; linkLine(v, line, sizeof line);
+    const char *why = l == Link::PoweredOff ? kMsgOff : linkExplain(l);
+    const bool lineOk = widthOf(line, F12) <= L::LINK_W, whyOk = msgHeight(why) <= L::MSG_H;
+    if (!lineOk || !whyOk) printf("    \"%s\" / \"%s\"\n", line, why);
+    chk(lineOk, "every link line fits");
+    chk(whyOk, "every explanation fits");
+  }
+  for (const char *m : {kMsgHeard, kMsgOtherNet, kMsgNoWifiSet}) chk(msgHeight(m) <= L::MSG_H, "every explanation fits");
+  // every percentage fits inside the ring, too
+  int widest = 0;
+  for (int v = 0; v <= 100; v++) {
+    char t[8]; snprintf(t, sizeof t, "%d%%", v);
+    const int w = widthOf(t, percentFont(v));
+    if (w > widest) widest = w;
+  }
+  if (widest > inner) printf("    the widest percentage needs %d px, the ring leaves %d px\n", widest, inner);
+  chk(widest <= inner, "every percentage fits inside the ring");
   chk(L::FOOT_H >= 40 && L::BACK_H >= 40 && L::BAN_H + 4 >= 40, "touch targets are at least 40 px high");
   return bad;
 }

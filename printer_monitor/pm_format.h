@@ -3,19 +3,28 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include <time.h>
 #include "pm_types.h"
 
 namespace pm {
 
-constexpr int32_t DUBAI_OFFSET_S = 4 * 3600;     // Asia/Dubai, UTC+4, no daylight saving
+// ---- local time ----
+// The UTC offset in seconds (east of Greenwich = positive) that applies at one moment. The firmware installs a function
+// that follows PM_TIMEZONE, daylight saving included (net_manager.cpp); the host tests install fixed ones. nullptr = UTC.
+typedef int32_t (*UtcOffsetFn)(int64_t epochUtc);
+void setUtcOffsetFn(UtcOffsetFn fn);             // call once at start-up
+int32_t utcOffsetAt(int64_t epochUtc);
+// The offset between two broken-down times of the SAME moment (localtime_r / gmtime_r), also across midnight and New Year.
+int32_t utcOffsetFromTm(const struct tm &local, const struct tm &utc);
+void fmtUtcOffset(int32_t offsetS, char *out, size_t n);   // "UTC", "UTC+4", "UTC-3:30"
 
 // "8 min", "1h 12m", "2d 3h". minutes==0 -> "<1 min".
 void fmtRemaining(uint32_t minutes, char *out, size_t n);
 // Age of data: "5 s", "3 min", "1h 02m".
 void fmtAge(uint32_t ms, char *out, size_t n);
-// Dubai wall-clock "HH:MM" for a UTC epoch.
+// Local wall-clock "HH:MM" for a UTC epoch.
 void fmtClockHM(int64_t epochUtc, char *out, size_t n);
-// Finish time: "14:32" today, "Tue 03:10" later. nowEpoch decides what "today" is.
+// Finish time: "14:32" today, "Tomorrow 01:30", "Tue 03:10" later. nowEpoch decides what "today" is.
 void fmtEta(int64_t etaEpochUtc, int64_t nowEpochUtc, char *out, size_t n);
 
 // Human text for print.stg_cur. nullptr when the id is not in the table (caller must show "Stage N").
@@ -45,7 +54,7 @@ const char *serialPrefixForModel(Model m);
 int sameSubnet(const char *a, const char *b, const char *mask);
 bool parseIp4(const char *s, uint32_t &out);     // strict dotted IPv4 ("192.168.1.5"), nothing after it
 
-int64_t epochDay(int64_t epochUtc);              // Dubai calendar day number
-int weekdayDubai(int64_t epochUtc);              // 0 = Sunday
+int64_t localDay(int64_t epochUtc);              // local calendar day number
+int weekdayLocal(int64_t epochUtc);              // 0 = Sunday
 
 }  // namespace pm

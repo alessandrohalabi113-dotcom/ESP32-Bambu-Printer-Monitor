@@ -27,6 +27,7 @@ static lv_color_t *s_buf1 = nullptr;             // LVGL draws landscape strips 
 static lv_color_t *s_rot = nullptr;              // the same strip turned to the panel's portrait order, sent by DMA
 static volatile bool s_txBusy = false;           // s_rot is being sent (cleared from the SPI-done interrupt)
 static const bool kFlip = PM_SCREEN_FLIP != 0;
+static bool s_ready = false;                     // uiInit() finished: the widgets exist
 
 static GestureDetector s_gd;
 static bool s_cancelSent = false;
@@ -100,61 +101,70 @@ static void onPageShown(Slot s) { hubSetVisible(s); hubAcknowledge(s); }
 static void onBannerDismissed(Slot s) { hubDismiss(s); }
 
 // ---- data refresh ---------------------------------------------------------------------------------------------------------
-static SysInfo s_sysStatic;          // masked identifiers, built once
+static SysInfo s_sys;                // the masked identifiers are filled once, the rest by the collect...() functions below
 
 static void fillSysStatic() {
   const MonitorCfg &c = cfg();
-  s_sysStatic.wifiConfigured = c.wifiValid;
-  s_sysStatic.demo = c.demo;
-  s_sysStatic.tlsInsecure = c.insecureTls;
-  snprintf(s_sysStatic.fw, sizeof s_sysStatic.fw, "%s", FW_VERSION);
+  s_sys.wifiConfigured = c.wifiValid;
+  s_sys.demo = c.demo;
+  s_sys.tlsInsecure = c.insecureTls;
+  snprintf(s_sys.fw, sizeof s_sys.fw, "%s", FW_VERSION);
   for (int i = 0; i < SLOTS; i++) {
     const PrinterCfg &p = c.pr[i];
-    snprintf(s_sysStatic.problem[i], sizeof s_sysStatic.problem[i], "%s", p.valid ? "" : p.problem);
-    maskIp(p.host, s_sysStatic.host[i], sizeof s_sysStatic.host[i]);
-    maskSerial(p.serial, s_sysStatic.serial[i], sizeof s_sysStatic.serial[i]);
-    snprintf(s_sysStatic.tlsMode[i], sizeof s_sysStatic.tlsMode[i], "%s",
+    snprintf(s_sys.problem[i], sizeof s_sys.problem[i], "%s", p.valid ? "" : p.problem);
+    maskIp(p.host, s_sys.host[i], sizeof s_sys.host[i]);
+    maskSerial(p.serial, s_sys.serial[i], sizeof s_sys.serial[i]);
+    snprintf(s_sys.tlsMode[i], sizeof s_sys.tlsMode[i], "%s",
              p.tls == TlsMode::CaChain ? "Bambu CA + serial" : p.tls == TlsMode::Pin ? "pinned certificate" : "NOT VERIFIED");
+  }
+}
+
+// Addresses change rarely and turning them into text allocates memory: once a second is plenty.
+static void collectNetwork() {
+  char ip[20], mask[20];
+  const bool up = netAddrInfo(ip, sizeof ip, mask, sizeof mask, nullptr, 0);
+  for (int i = 0; i < SLOTS; i++) {
+    char host[64];
+    s_sys.hostFound[i] = discoveryHostFor((Slot)i, host, sizeof host);      // the address actually used for the connection
+    maskIp(host, s_sys.host[i], sizeof s_sys.host[i]);
+    const int same = up ? sameSubnet(host, ip, mask) : -1;
+    s_sys.inNet[i] = same == 1 ? 1 : same == 0 ? -1 : 0;
+  }
+}
+
+// Everything here is shown on the Details page only, so it is collected only while that page is open.
+static void collectDetails(const PrinterView *views) {
+  SysInfo &s = s_sys;
+  s.wifiRssi = netRssi();
+  snprintf(s.wifiStatus, sizeof s.wifiStatus, "%s", netStatusText());
+  s.clockValid = netClockValid();
+  const WallClock wall = netWall();
+  if (wall.valid) fmtUtcOffset(utcOffsetAt(wall.epochUtc), s.utcOffset, sizeof s.utcOffset);
+  s.heapFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  s.heapMin = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+  s.psramTotal = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+  s.psramFree = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  s.uptimeS = millis() / 1000;
+  const TouchStats ts = touchStats();
+  s.touchFails = ts.i2cFail + ts.badSum;
+  for (int i = 0; i < SLOTS; i++) {
+    clientStatusText((Slot)i, s.client[i], sizeof s.client[i]);
+    const bool fine = views[i].link == Link::Live || views[i].link == Link::Syncing;
+    snprintf(s.advice[i], sizeof s.advice[i], "%s", fine ? "" : failKindAdvice(views[i].fail));
   }
 }
 
 static void refreshData() {
   static PrinterView views[SLOTS];
+  static bool haveNet = false;
+  static uint32_t lastNet = 0;
   for (int i = 0; i < SLOTS; i++) hubView((Slot)i, views[i]);
   Banner b; const bool haveB = hubBanner(uiCurrentSlot(), b);
   bool dots[SLOTS]; for (int i = 0; i < SLOTS; i++) dots[i] = hubDot((Slot)i);
-  SysInfo s = s_sysStatic;
-  s.wifiRssi = netRssi();
-  snprintf(s.wifiStatus, sizeof s.wifiStatus, "%s", netStatusText());
-  {
-    char ip[20], mask[20];
-    const bool up = netAddrInfo(ip, sizeof ip, mask, sizeof mask, nullptr, 0);
-    for (int i = 0; i < SLOTS; i++) {
-      char host[64];
-      s.hostFound[i] = discoveryHostFor((Slot)i, host, sizeof host);      // the address actually used for the connection
-      maskIp(host, s.host[i], sizeof s.host[i]);
-      const int same = up ? sameSubnet(host, ip, mask) : -1;
-      s.inNet[i] = same == 1 ? 1 : same == 0 ? -1 : 0;
-    }
-  }
-  s.clockValid = netClockValid();
-  s.heapFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-  s.heapMin = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
-  s.heapLargest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
-  s.psramTotal = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
-  s.psramFree = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-  s.uptimeS = millis() / 1000;
-  TouchStats ts = touchStats();
-  s.touchFails = ts.i2cFail + ts.badSum;
-  for (int i = 0; i < SLOTS; i++) {
-    s.stackFree[i] = hubTaskStackFree((Slot)i);
-    s.rxBuf[i] = clientRxBufferBytes((Slot)i);
-    s.rxPsram[i] = clientRxInPsram((Slot)i);
-    clientStatusText((Slot)i, s.client[i], sizeof s.client[i]);
-    snprintf(s.advice[i], sizeof s.advice[i], "%s", failKindAdvice(views[i].fail));
-    if (views[i].link == Link::Live || views[i].link == Link::Syncing) s.advice[i][0] = 0;
-  }
-  uiPagesUpdate(views, haveB ? &b : nullptr, dots, s);
+  const uint32_t now = millis();
+  if (!haveNet || (uint32_t)(now - lastNet) >= 1000) { haveNet = true; lastNet = now; collectNetwork(); }
+  if (uiDetailsOpen()) collectDetails(views);
+  uiPagesUpdate(views, haveB ? &b : nullptr, dots, s_sys);
 }
 
 // ---- init ---------------------------------------------------------------------------------------------------------------
@@ -166,7 +176,7 @@ void uiInit() {
   s_buf1 = (lv_color_t *)heap_caps_malloc(px * sizeof(lv_color_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!s_buf1) s_buf1 = (lv_color_t *)heap_caps_malloc(px * sizeof(lv_color_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   s_rot = (lv_color_t *)heap_caps_malloc(px * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  if (!s_buf1 || !s_rot) { Serial.println("[UI] FATAL: cannot allocate display buffers"); return; }
+  if (!s_buf1 || !s_rot) { Serial.println("[UI] FATAL: cannot allocate display buffers - the screen stays off, serial diagnostics continue"); return; }
   Serial.printf("[UI] LVGL %d.%d.%d  landscape %dx%d (wide bezel %s)  internal heap free %lu\n", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH,
                 SCR_W, SCR_H, kFlip ? "left" : "right", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
   lv_disp_draw_buf_init(&s_drawBuf, s_buf1, nullptr, px);
@@ -192,10 +202,12 @@ void uiInit() {
   hubSetVisible(SLOT_P2S);
   refreshData();
   s_lastTouchMs = millis();
+  s_ready = true;
   Serial.printf("[UI] pages built, internal heap free %lu\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 }
 
 void uiTick() {
+  if (!s_ready) return;
   lv_timer_handler();
   // actions queued by the touch callback
   Act local[8]; uint8_t n = s_qn; memcpy(local, s_q, sizeof(Act) * n); s_qn = 0;
@@ -210,7 +222,7 @@ void uiTick() {
   }
   static uint32_t lastRefresh = 0, lastTick = 0;
   const uint32_t now = millis();
-  if (n || (uint32_t)(now - lastRefresh) >= 250) { lastRefresh = now; refreshData(); }
+  if (n || (uint32_t)(now - lastRefresh) >= 250) { lastRefresh = now; refreshData(); }   // (a tap that opens Details is filled in before it is drawn)
   if ((uint32_t)(now - lastTick) >= 1000) { lastTick = now; hubTick(); }
   // optional dimming (off unless PM_DIM_AFTER_S is set)
   if (PM_DIM_AFTER_S > 0 && !s_dimmed && (uint32_t)(now - s_lastTouchMs) > (uint32_t)PM_DIM_AFTER_S * 1000UL) {
@@ -220,7 +232,7 @@ void uiTick() {
 
 // ---- calibration screen ---------------------------------------------------------------------------------------------------
 void uiCalibrate() {
-  if (!touchPresent()) return;
+  if (!s_ready || !touchPresent()) return;
   s_calMode = true;
   lv_obj_t *ov = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(ov);
@@ -283,5 +295,3 @@ void uiCalibrate() {
   lv_obj_del(ov);
   s_calMode = false;
 }
-
-void uiShowBootMessage(const char *msg) { (void)msg; }
