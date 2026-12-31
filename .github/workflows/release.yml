@@ -1,5 +1,6 @@
-# Pushing a tag such as v0.4.0 prepares a DRAFT release: the notes from CHANGELOG.md and a demo build that can be flashed
-# without installing the Arduino IDE. Test the version on the hardware, then publish the draft on the Releases page.
+# Runs when a version tag such as v0.5.0 appears. Publishing a release on the GitHub website creates its tag, so that starts it too.
+# It builds a demo that can be flashed without installing the Arduino IDE and adds it to the release of that tag.
+# If the tag was pushed without a release, it prepares a DRAFT with the notes from CHANGELOG.md. Test the version, then publish it.
 #
 # There is no ready-made build for real printers on purpose: the Wi-Fi password and access codes are compiled into the firmware.
 name: Release
@@ -11,8 +12,8 @@ permissions:
   contents: write
 
 jobs:
-  draft:
-    name: Draft release
+  files:
+    name: Release files
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -49,7 +50,7 @@ jobs:
           cp build/demo/printer_monitor.ino.merged.bin "dist/printer-monitor-demo-v$VERSION.bin"
           cd dist
           sha256sum -- *.bin > SHA256SUMS.txt
-      - name: Write the release notes
+      - name: Write the notes for a draft
         run: |
           cat >> notes.md <<EOF
 
@@ -65,9 +66,13 @@ jobs:
           For your own printers, build the firmware with your settings:
           [Build it yourself](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#build-your-own).
           EOF
-      - name: Create the draft
+      - name: Add the files to the release, or prepare a draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "Printer Monitor $VERSION" --notes-file notes.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "Printer Monitor $VERSION" --notes-file notes.md
+          fi
