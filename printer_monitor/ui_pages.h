@@ -1,38 +1,39 @@
 // ui_pages - the screens: two full-screen printer pages (P2S -> A1), Details, hidden-printer banner.
 //
 // LVGL 8.3 only; no Arduino / ESP-IDF includes, so the SAME file is compiled into the firmware and into the desktop
-// preview renderer (test/preview) - the preview shows the real layout code, drawn by the real LVGL, at 240 x 320.
+// preview renderer (test/preview) - the preview shows the real layout code, drawn by the real LVGL, at 320 x 240.
 //
 // Data flows ONE way into this module (views are copies made by the hub); input flows in through ui_press/tap/swipe.
 // Every printer has its own pre-built page, so a page switch only moves already-populated widgets - no value of one
 // printer can ever appear under the other printer's name.
 #pragma once
 #include <lvgl.h>
+#include "conn_classify.h"
 #include "notifications.h"
 #include "printer_view.h"
 
 namespace pm {
 
 struct SysInfo {
-  int wifiRssi = 0;                              // the MONITOR's own Wi-Fi signal (not the printer's), 0 = down
   bool wifiConfigured = false;
-  bool clockValid = false;
-  uint32_t heapFree = 0, heapMin = 0, heapLargest = 0, psramTotal = 0, psramFree = 0, uptimeS = 0;
-  uint32_t stackFree[SLOTS] = {0, 0};
-  uint32_t rxBuf[SLOTS] = {0, 0};
-  bool rxPsram[SLOTS] = {false, false};
-  uint32_t touchFails = 0;
   bool demo = false, tlsInsecure = false;
+  char fw[16] = {0};
   char problem[SLOTS][56] = {{0}, {0}};          // configuration problem text, per printer
   char host[SLOTS][24] = {{0}, {0}};             // masked
   char serial[SLOTS][24] = {{0}, {0}};           // masked
   char tlsMode[SLOTS][28] = {{0}, {0}};
-  char client[SLOTS][96] = {{0}, {0}};           // transport status line
-  char advice[SLOTS][120] = {{0}, {0}};          // what to check next (failure advice)
-  char fw[16] = {0};
-  char wifiStatus[40] = {0};                     // "connected", "connecting (attempt 3)", "no Wi-Fi credentials" ...
   int8_t inNet[SLOTS] = {0, 0};                  // is the printer's address inside the monitor's own Wi-Fi network? 1 yes, -1 NO, 0 unknown
   bool hostFound[SLOTS] = {false, false};        // the address in use was announced by the printer (differs from monitor_config.h)
+
+  // ---- shown on the Details page only (kept current only while it is open) ----
+  int wifiRssi = 0;                              // the MONITOR's own Wi-Fi signal (not the printer's), 0 = down
+  char wifiStatus[40] = {0};                     // "connected", "connecting (attempt 3)", "no Wi-Fi credentials" ...
+  bool clockValid = false;
+  char utcOffset[12] = {0};                      // "UTC+4": the offset the finish times use right now
+  uint32_t heapFree = 0, heapMin = 0, psramTotal = 0, psramFree = 0, uptimeS = 0;
+  uint32_t touchFails = 0;
+  char client[SLOTS][96] = {{0}, {0}};           // transport status line
+  char advice[SLOTS][kAdviceCap] = {{0}, {0}};   // what to check next (failure advice)
 };
 
 struct UiCallbacks {
