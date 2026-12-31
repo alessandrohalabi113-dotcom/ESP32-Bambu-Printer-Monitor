@@ -14,6 +14,7 @@
 #include "esp_heap_caps.h"
 #include "esp_random.h"
 #include <atomic>
+#include <new>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -53,6 +54,7 @@ static std::atomic<bool> g_run{false};
 static portMUX_TYPE g_statusMux = portMUX_INITIALIZER_UNLOCKED;       // protects the short status strings (written by MQTT tasks, read by the UI)
 
 static const size_t kMinFreeBlock = 24 * 1024;     // a TLS session needs two ~17 KB records buffers; refuse to start without room
+static const uint32_t kAllocRetryMs = 10000;       // no memory for the message buffers: try again after this
 
 // ---- MQTT event handler (runs in the esp-mqtt task of that printer) -----------------------------------------------
 static void setStatus(Rt *r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -89,7 +91,12 @@ static void onMqttEvent(void *arg, esp_event_base_t, int32_t id, void *data) {
   switch ((esp_mqtt_event_id_t)id) {
     case MQTT_EVENT_CONNECTED: {
       hubOnConnected(r->slot);                                            // before any DATA event of this connection
-      esp_mqtt_client_subscribe_single(r->h, r->topic, 0);
+      if (esp_mqtt_client_subscribe_single(r->h, r->topic, 0) < 0) {      // not even sent: without a subscription no report can ever arrive
+        hubOnFail(r->slot, FailKind::BrokerRefused, 0, 0);
+        setStatus(r, "subscribe request could not be sent");
+        RtEvent e{EvType::Error}; xQueueSend(r->q, &e, 0);
+        break;
+      }
       RtEvent e{EvType::Connected}; xQueueSend(r->q, &e, 0);
       break;
     }
@@ -133,18 +140,20 @@ static void onMqttEvent(void *arg, esp_event_base_t, int32_t id, void *data) {
 }
 
 // ---- client lifecycle (supervisor task only) -------------------------------------------------------------------------
+// All or nothing: on failure nothing stays allocated, so the call can simply be repeated later.
 static bool allocBuffers(Rt *r) {
   const bool psram = heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0;
   size_t cap = psram ? PM_MAX_MSG_BYTES_PSRAM : PM_MAX_MSG_BYTES_INTERNAL;
+  char *rx = nullptr;
   while (cap >= 8192) {
-    r->rx = (char *)heap_caps_malloc(cap + 1, psram ? MALLOC_CAP_SPIRAM : MALLOC_CAP_8BIT);
-    if (r->rx) break;
+    rx = (char *)heap_caps_malloc(cap + 1, psram ? MALLOC_CAP_SPIRAM : MALLOC_CAP_8BIT);
+    if (rx) break;
     cap /= 2;
   }
-  if (!r->rx) return false;
-  r->rxCap = cap; r->rxPsram = psram;
-  r->delta = new (std::nothrow) Delta();
-  if (!r->delta) return false;
+  if (!rx) return false;
+  Delta *delta = new (std::nothrow) Delta();
+  if (!delta) { heap_caps_free(rx); return false; }
+  r->rx = rx; r->rxCap = cap; r->rxPsram = psram; r->delta = delta;
   r->asmb.init(r->rx, r->rxCap, r->topic, &r->asmCtr);
   return true;
 }
@@ -229,7 +238,12 @@ static void step(Rt *r) {
       snprintf(r->topic, sizeof r->topic, "device/%s/report", pc.serial);
       snprintf(r->reqTopic, sizeof r->reqTopic, "device/%s/request", pc.serial);
       snprintf(r->clientId, sizeof r->clientId, "pmon-%06X-%d", (unsigned)(ESP.getEfuseMac() >> 24) & 0xFFFFFF, (int)r->slot);
-      if (!allocBuffers(r)) { hubOnFail(r->slot, FailKind::LowMemory, 0, 0); setStatus(r, "no memory for buffers"); r->retryAt = now + 10000; r->st = RtState::Backoff; break; }
+      if (!allocBuffers(r)) {
+        hubOnFail(r->slot, FailKind::LowMemory, 0, 0);
+        setStatus(r, "no memory for buffers");
+        r->retryAt = now + kAllocRetryMs; r->st = RtState::Backoff; r->stateSince = now;
+        break;
+      }
       r->st = RtState::WaitNet; r->stateSince = now;
       break;
     }
@@ -285,6 +299,12 @@ static void step(Rt *r) {
         if (e.type == EvType::Error || e.type == EvType::Disconnected) { setStatus(r, "connection lost"); enterBackoff(r, now); return; }
       }
       (void)discoveryTakeKick(r->slot);                                   // connected: a re-appearance notice is old news
+      if (hubSilentTooLong(r->slot)) {                                    // the session is open, but the printer has stopped reporting on it
+        hubOnFail(r->slot, FailKind::NoData, 0, 0);
+        setStatus(r, "connected but no reports, starting a new session");
+        enterBackoff(r, now);
+        return;
+      }
       bool wantV = false, wantP = false;
       if (hubProbeDue(r->slot, wantV, wantP)) sendProbe(r, wantV, wantP);
       break;
@@ -292,7 +312,7 @@ static void step(Rt *r) {
     case RtState::Backoff:
       // The printer re-appeared (switched on again) or announced a new address: no reason to sit out the back-off.
       if (discoveryTakeKick(r->slot) && r->h == nullptr && r->rx) { setStatus(r, "printer announced itself, retrying now"); r->retryAt = now; }
-      if ((int32_t)(now - r->retryAt) >= 0) { r->st = RtState::WaitNet; r->stateSince = now; }
+      if ((int32_t)(now - r->retryAt) >= 0) { r->st = r->rx ? RtState::WaitNet : RtState::Init; r->stateSince = now; }   // no buffers yet: allocate again
       break;
     case RtState::Dead:
       break;
