@@ -4,6 +4,5 @@
 #include <Arduino.h>
 
 void uiInit();                 // LVGL + drivers + pages. Call after boardInit()/touchInit()/hubInit()/cfg().
-void uiTick();                 // call from loop(): LVGL timers, queued touch actions, data refresh (every 250 ms)
+void uiTick();                 // call from loop(): LVGL timers, queued touch actions, data refresh (every 250 ms). No-op if uiInit() failed.
 void uiCalibrate();            // modal: 4 crosses, saves the result; returns when done (or after a timeout)
-void uiShowBootMessage(const char *msg);   // one line on a plain screen before the pages exist (optional)
