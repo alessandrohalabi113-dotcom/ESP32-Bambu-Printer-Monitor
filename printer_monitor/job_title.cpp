@@ -8,6 +8,7 @@ namespace pm {
 static const size_t kMaxChars = 20;              // what fits on the main screen in the title font
 static const int kMaxWords = 4;
 static const int kMaxTokens = 24;
+static const size_t kMaxPlateDigits = 4;         // a longer number is not a plate number (and must not overflow an int)
 
 static int lc(char c) { return tolower((unsigned char)c); }
 
@@ -148,7 +149,10 @@ void shortJobTitle(const char *name, char *out, size_t n) {
     size_t L = strlen(t);
     while (L && t[L - 1] == '.') t[--L] = 0;
     if (!L) continue;
-    if (eqNoCase(t, "plate") && i + 1 < nt && allDigits(tok[i + 1])) { plateNo = 0; for (const char *d = tok[i + 1]; *d; d++) plateNo = plateNo * 10 + (*d - '0'); }
+    if (eqNoCase(t, "plate") && i + 1 < nt && allDigits(tok[i + 1]) && strlen(tok[i + 1]) <= kMaxPlateDigits) {
+      plateNo = 0;
+      for (const char *d = tok[i + 1]; *d; d++) plateNo = plateNo * 10 + (*d - '0');
+    }
     tok[i] = t;
     if (allDigits(t) || isMeasure(t) || isDuration(t) || isVersion(t) || isNoiseWord(tok, nt, i)) continue;
     // "PLA-CF" style parts were split already; a remaining token made only of punctuation is skipped
