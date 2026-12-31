@@ -1,0 +1,29 @@
+# Real settings and secrets - NEVER commit these (they contain the Wi-Fi password and the printers' access codes)
+printer_monitor/monitor_config.h
+
+# Build output
+*.bin
+*.elf
+*.map
+build/
+test/build/
+test/preview/build/
+
+# Captures that may contain identifiers - review before sharing
+*.capture.txt
+serial_*.log
+
+# Private configuration, logs and local archives
+monitor_config.h
+monitor_config.h.*
+.env
+.env.*
+*.log
+*.zip
+*.bak
+*.pem
+*.key
+.pio/
+.vscode/
+.DS_Store
+Thumbs.db

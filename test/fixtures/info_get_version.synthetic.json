@@ -1,0 +1,1 @@
+{"info":{"command":"get_version","sequence_id":"0","module":[{"name":"ota","sw_ver":"01.01.50.40","hw_ver":"","product_name":"Demo Printer"},{"name":"esp32","sw_ver":"01.07.23.80","hw_ver":"AP05"}],"result":"success"},"_fixture":"SYNTHETIC - NOT captured from a real printer"}
