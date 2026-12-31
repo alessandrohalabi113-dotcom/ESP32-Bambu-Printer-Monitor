@@ -1,0 +1,41 @@
+name: Firmware and tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install libraries
+        run: |
+          arduino-cli lib update-index
+          arduino-cli lib install ArduinoJson@7.4.3 lvgl@8.3.10
+          cp libraries_extra/lv_conf.h "$HOME/Arduino/libraries/"
+      - name: Run host tests with synthetic data
+        shell: pwsh
+        run: ./test/run_tests.ps1 -Compiler g++ -ArduinoJson "$HOME/Arduino/libraries/ArduinoJson/src"
+      - name: Install ESP32 core
+        env:
+          ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.12
+      - name: Build unconfigured and demo firmware
+        env:
+          BOARD: esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=huge_app,FlashMode=qio,PSRAM=opi
+        run: |
+          test ! -e printer_monitor/monitor_config.h
+          arduino-cli compile --fqbn "$BOARD" printer_monitor
+          printf '#pragma once\n#define PM_DEMO 1\n' > printer_monitor/monitor_config.h
+          arduino-cli compile --fqbn "$BOARD" printer_monitor
