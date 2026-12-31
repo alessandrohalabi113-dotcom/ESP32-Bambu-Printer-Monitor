@@ -57,7 +57,7 @@ The pictures are drawn by the firmware's own screen code with invented data.
 | Bambu Lab A1 | Live reports | Full print cycle and reconnect after power-off |
 | Other printers or display revisions | Untested | Compatibility unknown |
 
-The hardware checks were made with firmware 0.3.0. Version 0.4.0 has not been checked on hardware yet. If you try something from the last column, please [report what you saw](https://github.com/alessandrohalabi113-dotcom/ESP32-Bambu-Printer-Monitor/issues/new/choose).
+These checks were made with earlier versions. Version 0.4.0 has not been checked on hardware yet. If you try something from the last column, please [report what you saw](https://github.com/alessandrohalabi113-dotcom/ESP32-Bambu-Printer-Monitor/issues/new/choose).
 
 ## Build your own
 
@@ -65,7 +65,7 @@ You need:
 
 - a Waveshare ESP32-S3-Touch-LCD-2.8, version **V2** (ST7789 display, CST3530 touch);
 - a USB data cable;
-- a 2.4 GHz Wi-Fi network that the printers are on too.
+- a 2.4 GHz Wi-Fi network from which the printers can be reached.
 
 ### 1. Install the tools
 
@@ -95,7 +95,7 @@ Then copy `libraries_extra/lv_conf.h` into your Arduino `libraries` folder, *nex
 | Flash Mode | QIO 80MHz |
 | Upload Speed | 921600, or 460800 if uploading fails |
 
-You should now see invented prints with a "DEMO DATA" badge. Without OPI PSRAM the demo works, but the two secure printer connections do not fit in memory.
+You should now see invented prints with a "DEMO DATA" badge. Do not skip OPI PSRAM: the two secure printer connections do not fit in memory without it.
 
 ### 3. Connect your printers
 
@@ -104,10 +104,12 @@ You should now see invented prints with a "DEMO DATA" badge. Without OPI PSRAM t
 3. Set your time zone. Without it, finish times are shown for UTC+4.
 4. Upload again.
 
-If a page shows a problem, look up its text in the [troubleshooting guide](docs/TROUBLESHOOTING.md) before you change anything on the printer.
-
 > [!IMPORTANT]
 > `monitor_config.h` and the compiled firmware contain your Wi-Fi password and access codes. Never share either of them.
+
+## Troubleshooting
+
+Look up the text on the screen in the [troubleshooting guide](docs/TROUBLESHOOTING.md) before you change anything on the printer. **NOT SET UP** means that a setting is missing or invalid. **LOW MEMORY** almost always means that OPI PSRAM is not selected.
 
 ## How it works
 
