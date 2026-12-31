@@ -2,6 +2,7 @@
 // Pure C++ (host-tested). The numeric codes mirror esp-tls / mbedTLS / MQTT 3.1.1 CONNACK; they are written out
 // here so the table can be tested on a PC.
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include "pm_types.h"
 
@@ -20,7 +21,9 @@ struct RawConnError {
 
 FailKind classifyConnError(const RawConnError &e);
 const char *failKindName(FailKind k);
-// One plain-language sentence for the diagnostics / Details page: what to check next.
+// One plain-language hint for the diagnostics / Details page: what to check next.
 const char *failKindAdvice(FailKind k);
+// Buffer size that holds every advice text with its terminator (checked by the host tests), so none is cut off on screen.
+constexpr size_t kAdviceCap = 160;
 
 }  // namespace pm
