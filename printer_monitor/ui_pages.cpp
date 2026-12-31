@@ -41,7 +41,7 @@ constexpr int OUT = 2, SH = 3;                               // ink outline widt
 constexpr int PILL_Y = 6, PILL_H = 32;                       // printer name pill (left) and state sticker (right)
 constexpr int LINK_Y = 43, LINK_W = 176;                     // link line under the name pill
 constexpr int DISC_X = 12, DISC_Y = 62, DISC_D = 118;        // big disc: progress ring or state icon
-constexpr int ARC_D = 108, ARC_W = 12;
+constexpr int ARC_D = 110, ARC_W = 10;                       // leaves 90 px inside: room for the widest two-digit percentage
 constexpr int PX = 144, PW = 168;                            // right panel
 constexpr int TITLE_Y = 58, SUB_Y = 86, BIG_Y = 102, CAP_Y = 133, MSG_Y = 94;
 constexpr int TEMP_Y = 152, TEMP_H = 40;                     // one sticker, two rows: nozzle and bed
@@ -508,6 +508,8 @@ static void tempRow(Page &p, int i, const TempView &t, bool dim) {
   setTxt(p.tcTitle[i], t.old ? (i == 0 ? "Nozzle (old)" : "Bed (old)") : (i == 0 ? "Nozzle" : "Bed"));
 }
 
+static const lv_font_t *percentFont(int percent) { return percent >= 100 ? F28 : F40; }      // three digits need the smaller font
+
 // ------------------------------------------------------------------ per-page update ----
 static void updatePage(Page &p, const PrinterView &v, bool dotOnNav) {
   const uint32_t acc = kAccent[p.slot];
@@ -541,7 +543,7 @@ static void updatePage(Page &p, const PrinterView &v, bool dotOnNav) {
   if (jobMode) {
     // the ring: progress in the printer's colour (heating orange, paused yellow, problem red, grey when not current)
     if (v.percentKnown) snprintf(b, sizeof b, "%u%%", (unsigned)v.percent); else snprintf(b, sizeof b, "--");
-    const bool fc = setFont(p.pct, (v.percentKnown && v.percent >= 100) ? F28 : F40);
+    const bool fc = setFont(p.pct, percentFont(v.percentKnown ? v.percent : 0));
     if (setTxt(p.pct, b) || fc) lv_obj_center(p.pct);
     setTxtCol(p.pct, v.percentKnown ? main : COL_INK3);
     const int pv = v.percentKnown ? v.percent : 0;
@@ -883,6 +885,7 @@ int uiSelfCheck() {
   int bad = 0;
   auto chk = [&](bool ok, const char *what) { if (!ok) { printf("  UI CHECK FAILED: %s\n", what); bad++; } };
   auto vis = [](lv_obj_t *o) { return !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN); };
+  const int inner = L::ARC_D - 2 * L::ARC_W;                      // free space inside the ring
   for (int s = 0; s < SLOTS; s++) {
     Page &p = g_pg[s];
     lv_obj_update_layout(p.root);
@@ -901,8 +904,7 @@ int uiSelfCheck() {
     chk(n.x2 + L::SH + 6 < c.x1, "printer name and state sticker do not overlap");
     // the big number fits inside the ring
     if (vis(p.pct)) {
-      lv_area_t a, d; lv_obj_get_coords(p.pct, &a); lv_obj_get_coords(p.disc, &d);
-      const int inner = L::ARC_D - 2 * L::ARC_W;
+      lv_area_t a; lv_obj_get_coords(p.pct, &a);
       chk(a.x2 - a.x1 + 1 <= inner && a.y2 - a.y1 + 1 <= inner, "percentage fits inside the ring");
     }
     // the remaining time does not run into the right edge
@@ -913,6 +915,15 @@ int uiSelfCheck() {
       for (lv_obj_t *o : {p.cap, p.msg}) if (vis(o)) { lv_area_t a; lv_obj_get_coords(o, &a); chk(a.y2 < t.y1, "text stays above the temperatures"); }
     }
   }
+  // every percentage fits inside the ring, not only the ones on screen right now
+  int widest = 0;
+  for (int v = 0; v <= 100; v++) {
+    char t[8]; snprintf(t, sizeof t, "%d%%", v);
+    const int w = lv_txt_get_width(t, (uint32_t)strlen(t), percentFont(v), 0, LV_TEXT_FLAG_NONE);
+    if (w > widest) widest = w;
+  }
+  if (widest > inner) printf("    the widest percentage needs %d px, the ring leaves %d px\n", widest, inner);
+  chk(widest <= inner, "every percentage fits inside the ring");
   chk(L::FOOT_H >= 40 && L::BACK_H >= 40 && L::BAN_H + 4 >= 40, "touch targets are at least 40 px high");
   return bad;
 }
