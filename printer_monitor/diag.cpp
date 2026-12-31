@@ -2,6 +2,7 @@
 #include <ArduinoJson.h>
 #include <WiFi.h>
 #include "esp_heap_caps.h"
+#include "bambu_ca.h"
 #include "board_config.h"
 #include "board_hal.h"
 #include "board_touch.h"
@@ -37,8 +38,8 @@ void diagBoot() {
     const PrinterCfg &p = c.pr[i];
     char ip[24], sn[24];
     maskIp(p.host, ip, sizeof ip); maskSerial(p.serial, sn, sizeof sn);
-    Serial.printf("[CFG] %-4s model %s host %s serial %s: %s%s%s\n", p.name, modelName(p.model), ip, sn,
-                  p.valid ? "ok" : "INVALID - ", p.valid ? "" : p.problem, p.warning[0] ? p.warning : "");
+    Serial.printf("[CFG] %-4s model %s host %s serial %s: %s%s%s%s\n", p.name, modelName(p.model), ip, sn,
+                  p.valid ? "ok" : "INVALID - ", p.valid ? "" : p.problem, p.warning[0] ? " | warning: " : "", p.warning);
     if (p.valid) Serial.printf("[CFG] %-4s TLS: %s\n", p.name, tlsModeName(p.tls));
   }
   Serial.printf("[CFG] certificate dates checked by this mbedTLS build: %s\n", tlsChecksDates() ? "yes" : "NO (build without MBEDTLS_HAVE_TIME_DATE)");
@@ -72,11 +73,16 @@ void diagReport() {
     maskIp(myIp, mi, sizeof mi); maskIp(myGw, mg, sizeof mg);
     Serial.printf("monitor address %s, netmask %s, gateway %s\n", mi, myMask, mg);
   }
-  Serial.printf("clock: %s\n", netClockValid() ? "synchronised by SNTP" : "NOT synchronised (finish-time display off)");
+  const WallClock wall = netWall();
+  if (wall.valid) {
+    char hm[8], off[12];
+    fmtClockHM(wall.epochUtc, hm, sizeof hm); fmtUtcOffset(utcOffsetAt(wall.epochUtc), off, sizeof off);
+    Serial.printf("clock: synchronised by SNTP, local time %s (%s)\n", hm, off);
+  } else Serial.println("clock: NOT synchronised (finish-time display off)");
   TouchStats ts = touchStats();
   Serial.printf("touch: present=%d addr=0x%02X calibrated=%d reads=%lu fail=%lu bad=%lu restarts=%lu\n", ts.present, ts.addr, ts.calibrated,
                 (unsigned long)ts.reads, (unsigned long)ts.i2cFail, (unsigned long)ts.badSum, (unsigned long)ts.restarts);
-  Serial.printf("TLS: CA bundle %d/%d certificates, dates checked: %s\n", tlsCaCount(), 6, tlsChecksDates() ? "yes" : "no");
+  Serial.printf("TLS: CA bundle %d/%d certificates, dates checked: %s\n", tlsCaCount(), kBambuCaCount, tlsChecksDates() ? "yes" : "no");
   {
     const DiscoveryInfo d0 = discoveryInfo(SLOT_P2S);
     Serial.printf("announcements: listener %s | UDP messages %lu, Bambu announcements %lu, from printers not configured here %lu\n",
@@ -90,7 +96,8 @@ void diagReport() {
     maskIp(host, ip, sizeof ip); maskSerial(p.serial, sn, sizeof sn);
     clientStatusText((Slot)i, st, sizeof st);
     fmtAge(v.dataAgeMs, age, sizeof age);
-    Serial.printf("\n[%s] model %s host %s serial %s cfg %s%s%s\n", p.name, modelName(p.model), ip, sn, p.valid ? "ok" : "INVALID: ", p.valid ? "" : p.problem, p.warning[0] ? p.warning : "");
+    Serial.printf("\n[%s] model %s host %s serial %s cfg %s%s%s%s\n", p.name, modelName(p.model), ip, sn, p.valid ? "ok" : "INVALID: ", p.valid ? "" : p.problem,
+                  p.warning[0] ? " | warning: " : "", p.warning);
     if (haveAddr) {
       const int sn2 = sameSubnet(host, myIp, myMask);
       Serial.printf("  network: the printer's address is %s\n", sn2 == 1 ? "in the monitor's Wi-Fi network" : sn2 == 0 ? "NOT in the monitor's Wi-Fi network (wrong IP, or the printer is on another network)" : "a host name (cannot compare)");
