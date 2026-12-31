@@ -62,6 +62,7 @@ uint32_t hubAttemptCount(Slot s) { Lock l; return g_st[s].conn.attempt; }
 bool hubEverConnected(Slot s) { Lock l; return g_st[s].conn.everConnected; }
 bool hubProbeDue(Slot s, bool &v, bool &p) { Lock l; return g_st[s].probeDue(nowMs(), v, p); }
 void hubProbeSent(Slot s, bool v, bool p) { Lock l; g_st[s].probeSent(nowMs(), v, p); }
+bool hubSilentTooLong(Slot s) { Lock l; return g_st[s].silentTooLong(nowMs()); }
 void hubNoteTaskStack(Slot s, uint32_t freeBytes) { Lock l; g_stackFree[s] = freeBytes; }
 uint32_t hubTaskStackFree(Slot s) { Lock l; return g_stackFree[s]; }
 
