@@ -94,6 +94,7 @@ struct PrinterState {
   uint32_t telemetryAge(uint32_t nowMs) const { return hasTelemetry ? (uint32_t)(nowMs - lastTelemetryMs) : 0; }
   bool tempIsOld(const Field<float> &f, uint32_t nowMs) const;   // heaters on / printing, but not re-reported recently
   bool synced(uint32_t nowMs) const;             // enough current data after a (re)connect to call it live
+  bool silentTooLong(uint32_t nowMs) const;      // connected, but no report for PM_SILENT_RECONNECT_MS: start a new session
 
   // ---- read-only probe scheduling ----
   // true when a probe should be sent now; sets wantVersion / wantPushAll. Call probeSent() after sending.
